@@ -1,5 +1,6 @@
 "use client";
 import {useEffect,useRef,useState} from "react";
+import {readPendingGroup,savePendingGroup,clearPendingGroup,type PendingGroup} from "../../lib/group-checkin-retry";
 type Stats={shows:{id:string;artist:string;date:string;venue:string}[];showId:string;total:number;checkedIn:number;remaining:number;updatedAt:string};
 type Scanner={detect:(v:HTMLVideoElement)=>Promise<{rawValue:string}[]>};
 type Group={result:string;code:string;total:number;checkedIn:number;remaining:number;remainingSeats:string[];admitted?:number;admittedSeats?:string[]};
@@ -20,15 +21,21 @@ export default function CheckinPage({embedded=false}:{embedded?:boolean}){
  const [stats,setStats]=useState<Stats|null>(null),[show,setShow]=useState(""),[statsError,setStatsError]=useState("");
  const [group,setGroup]=useState<Group|null>(null),[quantity,setQuantity]=useState(1),[uncertain,setUncertain]=useState(false);
  const video=useRef<HTMLVideoElement>(null),stream=useRef<MediaStream|null>(null),rawRef=useRef(""),busyRef=useRef(false);
- const request=useRef<{id:string;quantity:number}|null>(null);
+ const request=useRef<PendingGroup|null>(null);
+ const [storageBlocked,setStorageBlocked]=useState(false);
  const captured=useRef<(s:string)=>void>(()=>{});
  function setRaw(s:string){rawRef.current=s;setValue(s)}
- function clearScan(){setRaw("");setGroup(null);setQuantity(1);request.current=null;setUncertain(false)}
+ function clearScan(){if(request.current)return;setRaw("");setGroup(null);setQuantity(1);setUncertain(false)}
  function startBusy(){if(busyRef.current)return false;busyRef.current=true;setBusy(true);return true}
  function endBusy(){busyRef.current=false;setBusy(false)}
  async function refresh(){try{const r=await fetch("/api/staff/checkin-stats?show="+encodeURIComponent(show),{cache:"no-store"});const d=await r.json();if(!r.ok)throw Error(d.error||"Lỗi thống kê");setStats(d);setStatsError("")}catch(e){setStatsError(e instanceof Error?e.message:"Lỗi thống kê")}}
  useEffect(()=>{let active=true;async function load(){try{const r=await fetch("/api/staff/checkin-stats?show="+encodeURIComponent(show),{cache:"no-store"});const d=await r.json();if(!r.ok)throw Error(d.error||"Lỗi thống kê");if(active){setStats(d);setStatsError("")}}catch(e){if(active)setStatsError(e instanceof Error?e.message:"Lỗi thống kê")}}void load();const timer=setInterval(load,10000);return()=>{active=false;clearInterval(timer)}},[show]);
- useEffect(()=>{const q=new URLSearchParams(window.location.search);if((q.has("ticket")&&q.has("secret"))||(q.has("order")&&q.has("group")))setRaw(window.location.href)},[]);
+ useEffect(()=>{
+  if(embedded)return;
+  try{const pending=readPendingGroup(window.sessionStorage);if(pending){request.current=pending;setShow(pending.show);setRaw(pending.raw);setQuantity(pending.quantity);setUncertain(true);setMessage("Còn yêu cầu từ trước khi tải lại trang. Thử lại đúng yêu cầu để tránh đếm hai lần.");return}}
+  catch{setStorageBlocked(true);setMessage("Không đọc được dữ liệu check-in trên máy. Chuyển bàn hỗ trợ đối soát trước khi tiếp tục.");return}
+  const q=new URLSearchParams(window.location.search);if((q.has("ticket")&&q.has("secret"))||(q.has("order")&&q.has("group")))setRaw(window.location.href);
+ },[embedded]);
  async function groupCall(code:Extract<Code,{kind:"group"}>,action:"inspect"|"admit",retry?:{id:string;quantity:number}):Promise<Group>{
   const r=await fetch("/api/staff/checkin/group",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action,code:code.code,signature:code.signature,show,...(retry?{requestId:retry.id,quantity:retry.quantity}:{})})});
   const d=await r.json();
@@ -37,30 +44,40 @@ export default function CheckinPage({embedded=false}:{embedded?:boolean}){
   return d as Group;
  }
  async function read(raw:string){
+  if(storageBlocked||request.current){setMessage("Cần hoàn tất yêu cầu trước khi quét mã khác");return}
   if(!show){setMessage("Chọn show trước khi quét");return}
   if(!startBusy())return;
   setMessage("");
   try{const c=parse(raw);if(c.kind==="group"){const d=await groupCall(c,"inspect");if(d.result!=="ready")throw Error(labels[d.result]||"Không xác minh được đơn");setGroup(d);setQuantity(d.remaining>0?1:0);if(!d.remaining)setMessage("Đơn đã check-in đủ");}else{setGroup(null);setMessage("QR một ghế – bấm xác nhận để check-in")}}
   catch(e){setMessage(e instanceof Error?e.message:"Không đọc được QR")}finally{endBusy()}
  }
- captured.current=(s:string)=>{if(rawRef.current||busyRef.current||request.current)return;setRaw(s);void read(s)};
+ captured.current=(s:string)=>{if(storageBlocked||rawRef.current||busyRef.current||request.current)return;setRaw(s);void read(s)};
  useEffect(()=>{if(!camera)return;let alive=true,detecting=false,lastSeen="";let timer:ReturnType<typeof setInterval>|undefined;
  async function start(){try{const w=window as unknown as {BarcodeDetector?:new(o:{formats:string[]})=>Scanner};if(!w.BarcodeDetector)throw Error("Trình duyệt chưa hỗ trợ quét trực tiếp; dùng Chrome hoặc dán QR.");const detector=new w.BarcodeDetector({formats:["qr_code"]});const s=await navigator.mediaDevices.getUserMedia({video:{facingMode:"environment"},audio:false});if(!alive){s.getTracks().forEach(t=>t.stop());return}stream.current=s;if(video.current){video.current.srcObject=s;await video.current.play()}
  timer=setInterval(async()=>{if(detecting||!video.current||video.current.readyState<2)return;detecting=true;try{const f=await detector.detect(video.current);if(!alive)return;const raw=f[0]?.rawValue||"";if(!raw){lastSeen="";return}if(raw!==lastSeen&&!rawRef.current&&!busyRef.current&&!request.current){lastSeen=raw;captured.current(raw)}}catch{}finally{detecting=false}},300);
  }catch(e){if(alive){setMessage(e instanceof Error?e.message:"Không mở được camera");setCamera(false)}}}
  void start();return()=>{alive=false;if(timer)clearInterval(timer);stream.current?.getTracks().forEach(t=>t.stop());stream.current=null}},[camera]);
  async function confirm(){
-  if(!show||!startBusy())return;
+  if(storageBlocked||!show||!startBusy())return;
   setMessage("");
   try{
    const c=parse(rawRef.current);
    if(c.kind==="group"){
-    if(!group)throw Error("Đọc QR nhóm trước khi xác nhận");
-    if(!request.current){if(!Number.isSafeInteger(quantity)||quantity<1||quantity>group.remaining)throw Error("Số người không hợp lệ");request.current={id:crypto.randomUUID(),quantity}}
-    const d=await groupCall(c,"admit",request.current);
+    if(!request.current){
+     if(!group)throw Error("Đọc QR nhóm trước khi xác nhận");
+     if(!Number.isSafeInteger(quantity)||quantity<1||quantity>group.remaining)throw Error("Số người không hợp lệ");
+     const pending:PendingGroup={id:crypto.randomUUID(),quantity,show,raw:rawRef.current};
+     try{savePendingGroup(window.sessionStorage,pending)}catch{setStorageBlocked(true);throw Error("Không lưu được yêu cầu trên máy; chưa gửi check-in. Chuyển bàn hỗ trợ.")}
+     request.current=pending;
+    }
+    const pending=request.current;
+    if(pending.show!==show||pending.raw!==rawRef.current)throw Error("Không khớp yêu cầu trước đó");
+    const d=await groupCall(c,"admit",pending);
+    // Do not discard the ID until a definitive response and successful local removal.
+    clearPendingGroup(window.sessionStorage,pending.id);
     request.current=null;setUncertain(false);
     if(d.result==="checked_in"){setMessage("✅ "+d.admitted+" người đã vào · "+d.remaining+" lượt còn lại");clearScan();void refresh();return}
-    if(typeof d.remaining==="number"){setGroup(d);setQuantity(d.remaining>0?1:0)}
+    if(typeof d.remaining==="number"){setGroup(d);setQuantity(d.remaining>0?1:0)}else{setGroup(null)}
     throw Error(labels[d.result]||"Không thể check-in nhóm");
    }
    const r=await fetch("/api/staff/checkin",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({ticket:c.ticket,secret:c.secret,show})});
@@ -71,17 +88,18 @@ export default function CheckinPage({embedded=false}:{embedded?:boolean}){
  return <main style={{minHeight:embedded?"auto":"100vh",background:embedded?"transparent":"#0e1015",color:"white",fontFamily:"Arial,sans-serif",padding:embedded?0:20}}><div style={{maxWidth:embedded?"100%":560,margin:embedded?0:"auto"}}>
  {!embedded&&<><div style={{display:"flex",justifyContent:"space-between",alignItems:"center"}}><a href="https://iextra.net" style={{color:"#f87171"}}>+1 EXTRA MUSIC</a><div style={{display:"flex",gap:10,alignItems:"center"}}><a href="/reset-password?from=checkin" style={{color:"#ffb1b6"}}>Đổi mật khẩu</a><form action="/api/staff/logout" method="post"><button type="submit">Đăng xuất</button></form></div></div><h1>Check-in nhanh</h1></>}
  {embedded&&<h2>Báo cáo check-in theo chương trình</h2>}
- <section style={{background:"#1b202b",padding:16,borderRadius:14,marginBottom:16}}><label style={{display:"grid",gap:6}}>Chọn show<select disabled={busy||uncertain} value={show} onChange={e=>{setShow(e.target.value);clearScan();setCamera(false)}} style={{padding:12,borderRadius:8}}><option value="">{embedded?"Tất cả show":"Chọn chương trình tại cổng"}</option>{stats?.shows.map(s=><option key={s.id} value={s.id}>{s.artist} · {s.date.split("-").reverse().join("/")}</option>)}</select></label>
+ <section style={{background:"#1b202b",padding:16,borderRadius:14,marginBottom:16}}><label style={{display:"grid",gap:6}}>Chọn show<select disabled={busy||uncertain||storageBlocked} value={show} onChange={e=>{setShow(e.target.value);clearScan();setCamera(false)}} style={{padding:12,borderRadius:8}}><option value="">{embedded?"Tất cả show":"Chọn chương trình tại cổng"}</option>{stats?.shows.map(s=><option key={s.id} value={s.id}>{s.artist} · {s.date.split("-").reverse().join("/")}</option>)}</select></label>
  <div style={{display:"grid",gridTemplateColumns:"repeat(3,minmax(0,1fr))",gap:8,marginTop:12}}>{[["Vé phát hành",stats?.total],["Đã vào",stats?.checkedIn],["Chưa vào",stats?.remaining]].map(([label,n])=><div key={String(label)} style={{padding:12,background:"#2a3040",borderRadius:9,textAlign:"center"}}><div style={{fontSize:12}}>{label}</div><strong style={{display:"block",fontSize:26}}>{n??"—"}</strong></div>)}</div>
  {statsError&&<p role="alert">{statsError}</p>}<p style={{fontSize:12,color:"#aeb3bd"}}>Thống kê vé điện tử, cập nhật mỗi 10 giây.</p></section>
- {!embedded&&<><button disabled={!show} style={button} onClick={()=>setCamera(!camera)}>{camera?"Tắt camera":"Mở camera liên tục"}</button>{camera&&<video ref={video} playsInline muted style={{width:"100%",marginTop:12,borderRadius:12}}/>}
+ {!embedded&&<><button disabled={!show||storageBlocked} style={button} onClick={()=>setCamera(!camera)}>{camera?"Tắt camera":"Mở camera liên tục"}</button>{camera&&<video ref={video} playsInline muted style={{width:"100%",marginTop:12,borderRadius:12}}/>}
  <p>Quét QR cả đơn hoặc QR từng ghế. Camera không tự tắt sau mỗi lượt.</p>
- <textarea rows={2} value={value} disabled={busy||uncertain} onChange={e=>{setRaw(e.target.value);setGroup(null)}} placeholder="Hoặc dán đường dẫn QR" style={{width:"100%",boxSizing:"border-box",padding:10}}/>
- <div style={{display:"flex",gap:8,marginTop:8,flexWrap:"wrap"}}><button style={button} disabled={busy||uncertain||!value||!show} onClick={()=>void read(value)}>Đọc QR</button><button style={button} disabled={busy||uncertain||!value} onClick={()=>{clearScan();setMessage("")}}>Bỏ mã</button></div>
+ <textarea rows={2} value={value} disabled={busy||uncertain||storageBlocked} onChange={e=>{setRaw(e.target.value);setGroup(null)}} placeholder="Hoặc dán đường dẫn QR" style={{width:"100%",boxSizing:"border-box",padding:10}}/>
+ <div style={{display:"flex",gap:8,marginTop:8,flexWrap:"wrap"}}><button style={button} disabled={busy||uncertain||storageBlocked||!value||!show} onClick={()=>void read(value)}>Đọc QR</button><button style={button} disabled={busy||uncertain||storageBlocked||!value} onClick={()=>{clearScan();setMessage("")}}>Bỏ mã</button></div>
  {group&&<section style={{background:"#252b36",padding:16,borderRadius:14,marginTop:14}}><h2 style={{marginTop:0}}>Đơn {group.code}</h2><p style={{fontSize:20}}>{group.total} vé · đã vào {group.checkedIn} · còn <strong>{group.remaining}</strong></p>
- {group.remaining>0&&<><p>Chọn số người thực tế đang vào cổng:</p><div style={{display:"flex",gap:8,alignItems:"center"}}><button style={button} disabled={busy||uncertain||quantity<=1} onClick={()=>setQuantity(n=>n-1)}>−</button><strong style={{fontSize:32,minWidth:48,textAlign:"center"}}>{quantity}</strong><button style={button} disabled={busy||uncertain||quantity>=group.remaining} onClick={()=>setQuantity(n=>n+1)}>+</button><button style={button} disabled={busy||uncertain} onClick={()=>setQuantity(group.remaining)}>Cả nhóm</button></div><p style={{fontSize:12}}>Hệ thống ghi nhận các ghế chưa sử dụng theo thứ tự. Nếu cần xác nhận ghế cụ thể, quét QR riêng của ghế đó.</p><button style={{...button,width:"100%",fontSize:20,background:"#18783b"}} disabled={busy} onClick={()=>void confirm()}>{busy?"Đang xác nhận…":uncertain?"Thử lại cùng yêu cầu":"Xác nhận "+quantity+" người"}</button></>}
+ {group.remaining>0&&<><p>Chọn số người thực tế đang vào cổng:</p><div style={{display:"flex",gap:8,alignItems:"center"}}><button style={button} disabled={busy||uncertain||quantity<=1} onClick={()=>setQuantity(n=>n-1)}>−</button><strong style={{fontSize:32,minWidth:48,textAlign:"center"}}>{quantity}</strong><button style={button} disabled={busy||uncertain||quantity>=group.remaining} onClick={()=>setQuantity(n=>n+1)}>+</button><button style={button} disabled={busy||uncertain} onClick={()=>setQuantity(group.remaining)}>Cả nhóm</button></div><p style={{fontSize:12}}>Hệ thống ghi nhận các ghế chưa sử dụng theo thứ tự. Nếu cần xác nhận ghế cụ thể, quét QR riêng của ghế đó.</p><button style={{...button,width:"100%",fontSize:20,background:"#18783b"}} disabled={busy||storageBlocked} onClick={()=>void confirm()}>{busy?"Đang xác nhận…":uncertain?"Thử lại cùng yêu cầu":"Xác nhận "+quantity+" người"}</button></>}
  </section>}
- {!group&&value&&<button style={{...button,marginTop:12}} disabled={busy||!show} onClick={()=>void confirm()}>Xác nhận vé riêng / tiếp tục</button>}
+ {uncertain&&!group&&value&&<button style={{...button,width:"100%",marginTop:12,background:"#18783b"}} disabled={busy||storageBlocked||!show} onClick={()=>void confirm()}>Thử lại yêu cầu {quantity} người trước đó</button>}
+ {!uncertain&&!group&&value&&<button style={{...button,marginTop:12}} disabled={busy||storageBlocked||!show} onClick={()=>void confirm()}>Xác nhận vé riêng / tiếp tục</button>}
  {uncertain&&<p role="alert">Kết quả chưa rõ. Giữ nguyên số người và thử lại cùng yêu cầu để tránh đếm hai lần.</p>}
  {message&&<h2 role="status" aria-live="polite">{message}</h2>}</>}
  {embedded&&<p>Quét vé thực tế trên trang check-in dành riêng cho nhân viên tại cổng.</p>}
