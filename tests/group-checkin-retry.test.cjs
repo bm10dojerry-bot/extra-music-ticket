@@ -1,0 +1,17 @@
+const test=require("node:test");
+const assert=require("node:assert/strict");
+const fs=require("node:fs");
+const ts=require("typescript");
+const Module=require("node:module");
+const source=fs.readFileSync(require("node:path").join(__dirname,"../lib/group-checkin-retry.ts"),"utf8");
+const code=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}}).outputText;
+const m=new Module("group-checkin-retry",module);m._compile(code,"group-checkin-retry.js");
+const {readPendingGroup,savePendingGroup,clearPendingGroup}=m.exports;
+const mock=()=>{const data=new Map();return {getItem:k=>data.get(k)??null,setItem:(k,v)=>data.set(k,v),removeItem:k=>data.delete(k)}};
+const first={id:"20000000-0000-4000-8000-000000000001",quantity:3,show:"test-show",raw:"https://iextra.net/checkin?order=EX0000000000000001&group="+"a".repeat(64)};
+test("persist exact request across a reload",()=>{const s=mock();savePendingGroup(s,first);assert.deepEqual(readPendingGroup(s),first);savePendingGroup(s,first);assert.deepEqual(readPendingGroup(s),first)});
+test("cannot replace an unresolved request",()=>{const s=mock();savePendingGroup(s,first);assert.throws(()=>savePendingGroup(s,{...first,quantity:2}));assert.throws(()=>savePendingGroup(s,{...first,id:"20000000-0000-4000-8000-000000000002"}));assert.deepEqual(readPendingGroup(s),first)});
+test("clear only the acknowledged request",()=>{const s=mock();savePendingGroup(s,first);clearPendingGroup(s,"unrelated");assert.deepEqual(readPendingGroup(s),first);clearPendingGroup(s,first.id);assert.equal(readPendingGroup(s),null)});
+test("reject invalid persisted input",()=>{const s=mock();assert.throws(()=>savePendingGroup(s,{...first,quantity:0}));assert.throws(()=>savePendingGroup(s,{...first,raw:"https://invalid.example/checkin"}));assert.equal(readPendingGroup(s),null)});
+test("storage failure blocks submission",()=>{const s=mock();s.setItem=()=>{throw Error("storage disabled")};assert.throws(()=>savePendingGroup(s,first));assert.equal(readPendingGroup(s),null)});
+test("corrupted recovery state fails closed",()=>{const s=mock();s.setItem("extra.checkin.pending.v1","broken");assert.throws(()=>readPendingGroup(s));assert.throws(()=>savePendingGroup(s,first))});
