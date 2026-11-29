@@ -26,6 +26,10 @@ export default function CheckinPage({embedded=false}:{embedded?:boolean}){
  const video=useRef<HTMLVideoElement>(null),stream=useRef<MediaStream|null>(null),rawRef=useRef(""),busyRef=useRef(false);
  const request=useRef<PendingGroup|null>(null);
  const [storageBlocked,setStorageBlocked]=useState(false);
+ const inputRef=useRef<HTMLTextAreaElement>(null);
+ useEffect(()=>{
+  if(!embedded && show && !value && !busy && !uncertain && !storageBlocked) inputRef.current?.focus();
+ },[embedded,show,value,busy,uncertain,storageBlocked]);
  const captured=useRef<(s:string)=>void>(()=>{});
  function setRaw(s:string){rawRef.current=s;setValue(s)}
  function clearScan(){if(request.current)return;setRaw("");setGroup(null);setQuantity(1);setUncertain(false)}
@@ -96,7 +100,12 @@ export default function CheckinPage({embedded=false}:{embedded?:boolean}){
  {statsError&&<p role="alert">{statsError}</p>}<p style={{fontSize:12,color:"#aeb3bd"}}>Thống kê vé điện tử, cập nhật mỗi 10 giây.</p></section>
  {!embedded&&<><button disabled={!show||storageBlocked} style={button} onClick={()=>setCamera(!camera)}>{camera?"Tắt camera":"Mở camera liên tục"}</button>{camera&&<video ref={video} playsInline muted style={{width:"100%",marginTop:12,borderRadius:12}}/>}
  <p>Quét QR cả đơn hoặc QR từng ghế. Camera không tự tắt sau mỗi lượt.</p>
- <textarea rows={2} value={value} disabled={busy||uncertain||storageBlocked} onChange={e=>{setRaw(e.target.value);setGroup(null)}} placeholder="Hoặc dán đường dẫn QR" style={{width:"100%",boxSizing:"border-box",padding:10}}/>
+ <textarea ref={inputRef} aria-label="Quét vé USB hoặc dán đường dẫn QR" onKeyDown={event=>{
+  if(event.key!=="Enter" || event.shiftKey || event.nativeEvent.isComposing)return;
+  event.preventDefault();
+  const raw=event.currentTarget.value.trim();
+  if(raw && !event.repeat && !busyRef.current)void read(raw);
+ }} rows={2} value={value} disabled={busy||uncertain||storageBlocked} onChange={e=>{setRaw(e.target.value);setGroup(null)}} placeholder="Quét vé bằng máy USB (Enter) hoặc dán đường dẫn QR" style={{width:"100%",boxSizing:"border-box",padding:10}}/>
  <div style={{display:"flex",gap:8,marginTop:8,flexWrap:"wrap"}}><button style={button} disabled={busy||uncertain||storageBlocked||!value||!show} onClick={()=>void read(value)}>Đọc QR</button><button style={button} disabled={busy||uncertain||storageBlocked||!value} onClick={()=>{clearScan();setMessage("")}}>Bỏ mã</button></div>
  {group&&<section style={{background:"#252b36",padding:16,borderRadius:14,marginTop:14}}><h2 style={{marginTop:0}}>Đơn {group.code}</h2><p style={{fontSize:20}}>{group.total} vé · đã vào {group.checkedIn} · còn <strong>{group.remaining}</strong></p>
  {group.remaining>0&&<><p>Chọn số người thực tế đang vào cổng:</p><div style={{display:"flex",gap:8,alignItems:"center"}}><button style={button} disabled={busy||uncertain||quantity<=1} onClick={()=>setQuantity(n=>n-1)}>−</button><strong style={{fontSize:32,minWidth:48,textAlign:"center"}}>{quantity}</strong><button style={button} disabled={busy||uncertain||quantity>=group.remaining} onClick={()=>setQuantity(n=>n+1)}>+</button><button style={button} disabled={busy||uncertain} onClick={()=>setQuantity(group.remaining)}>Cả nhóm</button></div><p style={{fontSize:12}}>Hệ thống ghi nhận các ghế chưa sử dụng theo thứ tự. Nếu cần xác nhận ghế cụ thể, quét QR riêng của ghế đó.</p><button style={{...button,width:"100%",fontSize:20,background:"#18783b"}} disabled={busy||storageBlocked} onClick={()=>void confirm()}>{busy?"Đang xác nhận…":uncertain?"Thử lại cùng yêu cầu":"Xác nhận "+quantity+" người"}</button></>}
