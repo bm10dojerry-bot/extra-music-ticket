@@ -85,18 +85,20 @@ assert.ok(w.includes('result.mode!=="manual"'),"Handoff requires confirmed manua
 assert.ok(w.includes('aiRpc("handoff",{p_job_id:job.id,p_lease_token:job.lease_token'),"Handoff must be scoped to the active job");
 syntax(worker,w);
 const img="lib/ai-sales-inbound-image.ts";let i=read(img);
-i=replace(i,' multipleShows:z.boolean(),',' multipleShows:z.boolean(),\n selectedSeats:z.array(z.string().regex(/^[A-O][0-9]{2}$/)).max(20).optional(),\n seatSelectionCertain:z.boolean().optional(),');
-i=replace(i,'When no show text is legible return null. On receipts return null showText and false multipleShows.','When no show text is legible return null. On receipts return null showText and false multipleShows. For a seat map, selectedSeats contains ONLY complete seat codes that are explicitly circled, dotted, highlighted as selected, ticked or pointed at by the customer, regardless of annotation color or device. Never copy all printed or available seats. Require clear row letter and number, pad number to two digits. If the mark, row or number is ambiguous, return empty selectedSeats and seatSelectionCertain false. For other images omit these fields. Never infer seat availability, prices or payment from an image.');
+i=replace(i,' multipleShows:z.boolean(),',' multipleShows:z.boolean(),\n selectedSeats:z.array(z.string().regex(/^[A-O][0-9]{2}$/)).max(20),\n seatSelectionCertain:z.boolean(),');
+i=replace(i,'When no show text is legible return null. On receipts return null showText and false multipleShows.','When no show text is legible return null. On receipts return null showText and false multipleShows. For a seat map, selectedSeats contains ONLY complete seat codes that are explicitly circled, dotted, highlighted as selected, ticked or pointed at by the customer, regardless of annotation color or device. Never copy all printed or available seats. Require clear row letter and number, pad number to two digits. If the mark, row or number is ambiguous, return empty selectedSeats and seatSelectionCertain false. For all other images return selectedSeats as an empty array and seatSelectionCertain as false. Never infer seat availability, prices or payment from an image.');
 i=replace(i,'import "server-only";','import "server-only";\nimport {readSeatMapMarks,type MapMarks} from "./seat-map-image";');
 i=replace(i,'type ImageReading=z.infer<typeof schema>;','type ImageReading=z.infer<typeof schema>&{mapMarks?:MapMarks};');
 i=replace(i,'  const sanitized=await sharp(bytes,',[
 '  try{',
 '   const {data,info}=await sharp(bytes,{limitInputPixels:18000000,animated:false}).rotate().resize({width:2000,height:2000,fit:"inside",withoutEnlargement:true}).flatten({background:"#ffffff"}).removeAlpha().toColourspace("srgb").raw().toBuffer({resolveWithObject:true});',
 '   const mapMarks=readSeatMapMarks(data,info.width,info.height);',
-'   if(mapMarks)return {kind:"seat_map",amount:null,reference:null,showText:null,multipleShows:false,mapMarks};',
+'   if(mapMarks)return {kind:"seat_map",amount:null,reference:null,showText:null,multipleShows:false,selectedSeats:[],seatSelectionCertain:false,mapMarks};',
 '  }catch{/* Fall back to existing image classification, never inferred seat codes. */}',
 '  const sanitized=await sharp(bytes,'
 ].join("\n"));
+assert.ok(i.includes('selectedSeats:z.array(z.string().regex(/^[A-O][0-9]{2}$/)).max(20),'));
+assert.ok(i.includes('seatSelectionCertain:z.boolean(),'));
 syntax(img,i);
 const inquiry="lib/messenger-recognize-inquiry.ts";let q=read(inquiry);
 q=replace(q,'  if(isImage)result.reading=reading;','  if(isImage)result.reading=reading;');
