@@ -178,6 +178,8 @@ export default function CheckinPage({embedded=false}:{embedded?:boolean}){
    signal(false);setMessage(fareLabel(d)+" · Đã check-in");clearScan();void refresh();
   }catch(e){if(request.current)setUncertain(true);setMessage(e instanceof Error?e.message:"Chưa nhận được kết quả check-in")}finally{endBusy()}
  }
+ const duplicate=/đã qua sử dụng|đã check-in trước đó|đã check-in đủ|đã sử dụng/i.test(message);
+ const admitted=!duplicate && (/· Đã check-in$/.test(message)||message.startsWith("✅ "));
  return <main style={{minHeight:embedded?"auto":"100vh",background:embedded?"transparent":"#0e1015",color:"white",fontFamily:"Arial,sans-serif",padding:embedded?0:20}}><div style={{maxWidth:embedded?"100%":560,margin:embedded?0:"auto"}}>
  {!embedded&&<><div style={{display:"flex",justifyContent:"space-between",alignItems:"center"}}><a href="https://iextra.net" style={{color:"#f87171"}}>+1 EXTRA MUSIC</a><div style={{display:"flex",gap:10,alignItems:"center"}}><a href="/reset-password?from=checkin" style={{color:"#ffb1b6"}}>Đổi mật khẩu</a><form action="/api/staff/logout" method="post"><button type="submit">Đăng xuất</button></form></div></div><h1>Check-in nhanh</h1></>}
  {embedded&&<h2>Báo cáo check-in theo chương trình</h2>}
@@ -189,7 +191,7 @@ export default function CheckinPage({embedded=false}:{embedded?:boolean}){
 .camera-stage video{position:absolute;inset:0;width:100%!important;height:100%;margin:0!important;object-fit:cover;object-position:center;border-radius:0!important;z-index:-1}
 .camera-stage>button:first-of-type{position:absolute;top:max(12px,env(safe-area-inset-top));right:12px}
 .camera-stage>h2,.camera-stage>section,.camera-stage>p[role=alert]{position:absolute;bottom:max(16px,env(safe-area-inset-bottom));left:4%;right:4%;max-height:65%;overflow:auto;background:#20232a!important;border-radius:12px;color:white;text-align:center}
-.camera-stage>section:has(~h2){bottom:22%}
+.camera-stage>.gate-feedback{position:absolute;top:max(68px,calc(env(safe-area-inset-top) + 60px));left:4%;right:4%;border:3px solid white;box-shadow:0 4px 24px #0009;pointer-events:none}
 `}</style><button disabled={(!show&&!demo)||storageBlocked} style={button} onClick={toggleCamera}>{camera?"Tắt camera":"Mở camera liên tục"}</button>{demo&&<strong> CHẾ ĐỘ THỬ</strong>}{camera&&<video ref={video} playsInline muted style={{width:"100%",marginTop:12,borderRadius:12}}/>}
  {!camera&&<><p>Quét QR cả đơn hoặc QR từng ghế. Camera không tự tắt sau mỗi lượt.</p>
  <textarea ref={inputRef} aria-label="Quét vé USB hoặc dán đường dẫn QR" onKeyDown={event=>{
@@ -205,7 +207,10 @@ export default function CheckinPage({embedded=false}:{embedded?:boolean}){
  {uncertain&&!group&&value&&<button style={{...button,width:"100%",marginTop:12,background:"#18783b"}} disabled={busy||storageBlocked||!show} onClick={()=>void confirm()}>Thử lại yêu cầu {quantity} người trước đó</button>}
  {!camera&&!uncertain&&!group&&value&&<button style={{...button,marginTop:12}} disabled={busy||storageBlocked||!show} onClick={()=>void confirm()}>Xác nhận vé riêng / tiếp tục</button>}
  {uncertain&&<p role="alert">Kết quả chưa rõ. Giữ nguyên số người và thử lại cùng yêu cầu để tránh đếm hai lần.</p>}
- {message&&<h2 role="status" aria-live="polite" style={{padding:12,background:message.startsWith("VÉ TRẺ EM")?"#146442":message.startsWith("VÉ NGƯỜI LỚN")?"#98263a":undefined}}>{message}</h2>}</div>}
+ {message&&<div className={camera?"gate-feedback":undefined} role={duplicate?"alert":"status"} style={{background:duplicate?"#991b1b":admitted?"#14532d":"#493406",color:"white",padding:16,borderRadius:12,textAlign:"center"}}>
+ <strong style={{display:"block",fontSize:"clamp(24px,6vw,40px)",lineHeight:1.15}}>{duplicate?"⚠ VÉ ĐÃ QUA SỬ DỤNG":admitted?"✓ ĐÃ CHECK-IN":message}</strong>
+ {(duplicate||admitted)&&<div style={{marginTop:5,fontSize:18}}>{duplicate?"Dừng lại · Không cộng thêm lượt":message}</div>}
+ </div>}</div>}
  {embedded&&<p>Quét vé thực tế trên trang check-in dành riêng cho nhân viên tại cổng.</p>}
  </div></main>
 }
