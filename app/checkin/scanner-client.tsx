@@ -30,6 +30,30 @@ export default function CheckinPage({embedded=false}:{embedded?:boolean}){
  useEffect(()=>{
   if(!embedded && show && !value && !busy && !uncertain && !storageBlocked) inputRef.current?.focus();
  },[embedded,show,value,busy,uncertain,storageBlocked]);
+ const stageRef=useRef<HTMLDivElement>(null);
+ function toggleCamera(){
+  if(!uncertain)clearScan();
+  setMessage("");
+  if(!camera){
+   const stage=stageRef.current;
+   if(stage?.requestFullscreen)void stage.requestFullscreen().catch(()=>{});
+  }
+  setCamera(!camera);
+ }
+ useEffect(()=>{
+  if(!camera)return;
+  const stage=stageRef.current;
+  const root=document.documentElement,body=document.body;
+  const oldRoot=root.style.overflow,oldBody=body.style.overflow;
+  root.style.overflow="hidden";body.style.overflow="hidden";
+  function onFullscreenChange(){if(!document.fullscreenElement)setCamera(false)}
+  document.addEventListener("fullscreenchange",onFullscreenChange);
+  return ()=>{
+   document.removeEventListener("fullscreenchange",onFullscreenChange);
+   root.style.overflow=oldRoot;body.style.overflow=oldBody;
+   if(stage && document.fullscreenElement===stage)void document.exitFullscreen().catch(()=>{});
+  };
+ },[camera]);
  const captured=useRef<(s:string)=>void>(()=>{});
  function setRaw(s:string){rawRef.current=s;setValue(s)}
  function clearScan(){if(request.current)return;setRaw("");setGroup(null);setQuantity(1);setUncertain(false)}
@@ -124,13 +148,13 @@ export default function CheckinPage({embedded=false}:{embedded?:boolean}){
  <section style={{background:"#1b202b",padding:16,borderRadius:14,marginBottom:16}}><label style={{display:"grid",gap:6}}>Chọn show<select disabled={busy||uncertain||storageBlocked} value={show} onChange={e=>{setShow(e.target.value);clearScan();setCamera(false)}} style={{padding:12,borderRadius:8}}><option value="">{embedded?"Tất cả show":"Chọn chương trình tại cổng"}</option>{stats?.shows.map(s=><option key={s.id} value={s.id}>{s.artist} · {s.date.split("-").reverse().join("/")}</option>)}</select></label>
  <div style={{display:"grid",gridTemplateColumns:"repeat(3,minmax(0,1fr))",gap:8,marginTop:12}}>{[["Vé phát hành",stats?.total],["Đã vào",stats?.checkedIn],["Chưa vào",stats?.remaining]].map(([label,n])=><div key={String(label)} style={{padding:12,background:"#2a3040",borderRadius:9,textAlign:"center"}}><div style={{fontSize:12}}>{label}</div><strong style={{display:"block",fontSize:26}}>{n??"—"}</strong></div>)}</div>
  {statsError&&<p role="alert">{statsError}</p>}<p style={{fontSize:12,color:"#aeb3bd"}}>Thống kê vé điện tử, cập nhật mỗi 10 giây.</p></section>
- {!embedded&&<div className={camera?"camera-stage":undefined}><style>{`
+ {!embedded&&<div ref={stageRef} className={camera?"camera-stage":undefined}><style>{`
 .camera-stage{position:fixed;inset:0;z-index:9999;background:#101010;isolation:isolate;overflow:auto;padding:env(safe-area-inset-top) 14px env(safe-area-inset-bottom)}
 .camera-stage video{position:absolute;inset:0;width:100%!important;height:100%;margin:0!important;object-fit:cover;object-position:center;border-radius:0!important;z-index:-1}
 .camera-stage>button:first-of-type{position:absolute;top:max(12px,env(safe-area-inset-top));right:12px}
 .camera-stage>h2,.camera-stage>section,.camera-stage>p[role=alert]{position:absolute;bottom:max(16px,env(safe-area-inset-bottom));left:4%;right:4%;max-height:65%;overflow:auto;background:#20232a!important;border-radius:12px;color:white;text-align:center}
 .camera-stage>section:has(~h2){bottom:22%}
-`}</style><button disabled={!show||storageBlocked} style={button} onClick={()=>{if(!uncertain)clearScan();setMessage("");setCamera(!camera)}}>{camera?"Tắt camera":"Mở camera liên tục"}</button>{camera&&<video ref={video} playsInline muted style={{width:"100%",marginTop:12,borderRadius:12}}/>}
+`}</style><button disabled={!show||storageBlocked} style={button} onClick={toggleCamera}>{camera?"Tắt camera":"Mở camera liên tục"}</button>{camera&&<video ref={video} playsInline muted style={{width:"100%",marginTop:12,borderRadius:12}}/>}
  {!camera&&<><p>Quét QR cả đơn hoặc QR từng ghế. Camera không tự tắt sau mỗi lượt.</p>
  <textarea ref={inputRef} aria-label="Quét vé USB hoặc dán đường dẫn QR" onKeyDown={event=>{
   if(event.key!=="Enter" || event.shiftKey || event.nativeEvent.isComposing)return;
