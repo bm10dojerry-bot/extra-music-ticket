@@ -8,9 +8,9 @@ export function usePosterOffer(showId:string,seats:{id:string;zone:string}[]) {
   return {offer,count:seats.length,...posterSelection(offer,seats),setOffer:(value:Offer)=>setSelection({id:showId,offer:value})};
 }
 export function PosterOfferFields({value,children}:{value:ReturnType<typeof usePosterOffer>;children?:ReactNode}) {
-  return <div><fieldset style={{border:0,padding:0,margin:0}}>
+  return <div><fieldset style={{border:0,padding:0,margin:0,minWidth:0}}>
     <legend>Ưu đãi (tuỳ chọn)</legend>
-    <div style={{display:"grid",gridTemplateColumns:`repeat(${children ? 5 : 4}, minmax(0,1fr))`,gap:3}}>
+    <div style={{display:"grid",gridAutoFlow:"column",gridAutoColumns:"minmax(max-content,1fr)",gridTemplateRows:"auto",overflowX:"auto",maxWidth:"100%",whiteSpace:"nowrap",gap:4}}>
       {(Object.keys(offers) as Offer[]).filter(id=>id!=="none").map(id=>(
         <label key={id} style={{display:"flex",flexDirection:"column",justifyContent:"center",alignItems:"center",textAlign:"center",gap:2,border:"1px solid #555",borderRadius:8,padding:"3px 1px",fontSize:13,minHeight:44,cursor:"pointer"}}>
           <input type="checkbox" aria-label={offers[id].label} style={{width:"auto",margin:0}} checked={value.offer===id}
