@@ -25,4 +25,24 @@ async function receipt(){
  assert.equal(result.kind,"transfer_receipt");assert.equal(result.amount,450000);assert.equal(result.reference,"EX0123456789ABCDEF");assert.equal(result.showText,null);
  console.log("[VISION SMOKE] PASS synthetic receipt; extraction only, no payment or customer operations");
 }
-(async()=>{await poster();await receipt();console.log("[VISION SMOKE] ALL 2 LIVE VISION CASES PASSED");})().catch(error=>{console.error("[VISION SMOKE] FAILED",error?.name||"Error");process.exitCode=1;});
+function safeError(error){
+ const stack=[error,error?.cause,error?.lastError,error?.cause?.cause].filter(Boolean);
+ const status=stack.map(e=>e.statusCode??e.status).find(v=>Number.isInteger(v)&&v>=100&&v<=599);
+ const name=String(error?.name||"Error");
+ const known=/^[A-Za-z0-9_]{1,80}$/.test(name)?name:"Error";
+ // Only emit predefined categories, no messages, headers, response bodies or credentials.
+ const categories=[["schema",/schema|structured.output|response.format/i],["authentication",/unauthorized|authentication|credential|oidc|api.key/i],["image",/image|file.part|media.type/i],["provider",/provider|upstream|gateway/i],["quota",/quota|budget|rate.limit/i],["timeout",/timeout|abort/i],["token_limit",/max.output.tokens|max.completion.tokens|length/i]];
+ const hints=categories.filter(([,pattern])=>stack.some(e=>pattern.test(String(e.message||"")+" "+String(e.responseBody||"")))).map(([label])=>label);
+ return {name:known,status:status??null,hints};
+}
+async function run(label,fn){
+ for(let attempt=1;attempt<=2;attempt++){
+  try{await fn();return true;}catch(error){
+   const diag=safeError(error);console.error("[VISION SMOKE] FAILED "+label+" attempt="+attempt,JSON.stringify(diag));
+   if(attempt===2||!((diag.status>=500&&diag.status<=599)||diag.name==="GatewayInternalServerError"))return false;
+   await new Promise(resolve=>setTimeout(resolve,2000));
+  }
+ }
+ return false;
+}
+(async()=>{const p=await run("poster",poster),r=await run("receipt",receipt);if(p&&r)console.log("[VISION SMOKE] ALL 2 LIVE VISION CASES PASSED");else process.exitCode=1;})().catch(error=>{console.error("[VISION SMOKE] FAILED",JSON.stringify(safeError(error)));process.exitCode=1;});
