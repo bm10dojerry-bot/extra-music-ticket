@@ -125,7 +125,6 @@ export default function SaleWorkspace({name}:{name:string}){
    </aside>
 
    <main className={styles.main} aria-labelledby="sale-workspace-title">
-    <TicketCheck/>
     <div className={styles.mobileAccount}><div><span>+1 EXTRA · SALE</span><strong>{name}</strong></div><div className={styles.mobileUtilities}><a href="/reset-password?from=sale">Đổi mật khẩu</a><form action="/api/staff/logout" method="post"><button type="submit">Đăng xuất</button></form></div></div>
     <header className={styles.pageHeader}>
      <div><p className={styles.eyebrow}>SALE / {current.label.toLocaleUpperCase("vi")}</p><h1 id="sale-workspace-title" tabIndex={-1} ref={heading}>{current.title}</h1><p className={styles.description}>{current.description}</p></div>
@@ -155,6 +154,7 @@ export default function SaleWorkspace({name}:{name:string}){
     {visited.tickets?<section key="tickets" id="sale-panel-tickets" className={styles.view} hidden={activeTab!=="tickets"} aria-labelledby="sale-nav-tickets"><SeatBooking shows={shows} active={activeTab==="tickets"} onPaid={refresh}/></section>:null}
     {visited.commission?<section key="commission" id="sale-panel-commission" className={styles.view} hidden={activeTab!=="commission"} aria-labelledby="sale-nav-commission"><CommissionSummary report={report} ownOnly refreshing={loading.report} onRefresh={refresh}/></section>:null}
     {visited.customers?<section key="customers" id="sale-panel-customers" className={styles.view} hidden={activeTab!=="customers"} aria-labelledby="sale-nav-customers">
+     {activeTab==="customers"&&<TicketCheck/>}
      <div className={styles.customerTools}><label htmlFor="sale-customer-search">Tìm khách hàng<input id="sale-customer-search" type="search" value={customerSearch} onChange={event=>setCustomerSearch(event.target.value)} placeholder="Tên, số điện thoại, email hoặc mã đơn…"/></label><div><span><strong>{customersReady?paidCustomersList.length:"—"}</strong> đơn đã thanh toán</span><span><strong>{customersReady?leads.length:"—"}</strong> yêu cầu chăm sóc</span></div></div>
      <section className={styles.card} aria-labelledby="sale-paid-customers">
       <div className={styles.cardHeader}><div><h2 id="sale-paid-customers">Khách đã mua vé</h2><p>Thông tin thanh toán và vé điện tử của khách hàng bạn phụ trách.</p></div>{customersReady?<span className={styles.count}>{paidCustomers.length} / {paidCustomersList.length} đơn</span>:null}</div>
