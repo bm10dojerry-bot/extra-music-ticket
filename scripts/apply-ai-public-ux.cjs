@@ -37,5 +37,5 @@ patch("lib/v2-seat-guidance.ts",[
 patch("lib/ai-sales-checkout.ts",[
  ['import "server-only";','import "server-only";\nimport {viewGroups,type ViewDirection} from "./public-seat-choice";'],
  ['  const free=seats.filter(seat=>{','  const directions=new Map<string,ViewDirection>();\n  for(const row of new Set(seats.map(s=>s.row)))for(const [d,ss] of Object.entries(viewGroups(seats.filter(s=>s.row===row),show.venueId)))for(const s of ss)directions.set(s.id,d as ViewDirection);\n  const free=seats.filter(seat=>{'],
- ['    const lateral=show.venueId==="ccc"?seat.y:seat.x;\n    const direction=lateral<38?"left":lateral>62?"right":"center";','    const direction=directions.get(seat.id);']
+ ['  const lateral=show.venueId==="ccc"?seat.y:seat.x;\n  const direction=lateral<38?"left":lateral>62?"right":"center";','  const direction=directions.get(seat.id);']
 ]);
