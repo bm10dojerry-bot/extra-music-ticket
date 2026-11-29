@@ -126,7 +126,7 @@ export default function CheckinPage({embedded=false}:{embedded?:boolean}){
  {statsError&&<p role="alert">{statsError}</p>}<p style={{fontSize:12,color:"#aeb3bd"}}>Thống kê vé điện tử, cập nhật mỗi 10 giây.</p></section>
  {!embedded&&<div className={camera?"camera-stage":undefined}><style>{`
 .camera-stage{position:fixed;inset:0;z-index:9999;background:#101010;isolation:isolate;overflow:auto;padding:env(safe-area-inset-top) 14px env(safe-area-inset-bottom)}
-.camera-stage video{position:absolute;inset:0;width:100%!important;height:100%;margin:0!important;object-fit:contain;z-index:-1}
+.camera-stage video{position:absolute;inset:0;width:100%!important;height:100%;margin:0!important;object-fit:cover;object-position:center;border-radius:0!important;z-index:-1}
 .camera-stage>button:first-of-type{position:absolute;top:max(12px,env(safe-area-inset-top));right:12px}
 .camera-stage>h2,.camera-stage>section,.camera-stage>p[role=alert]{position:absolute;bottom:max(16px,env(safe-area-inset-bottom));left:4%;right:4%;max-height:65%;overflow:auto;background:#20232a!important;border-radius:12px;color:white;text-align:center}
 .camera-stage>section:has(~h2){bottom:22%}
