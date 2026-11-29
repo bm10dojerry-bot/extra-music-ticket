@@ -1,12 +1,13 @@
 import "server-only";
 import {staffDb} from "./staff-auth";
 import {listAiSalesShows} from "./ai-sales-checkout";
-import {salesPreferences,priceLines} from "./ai-sales-consultation";
+import {salesPreferences,priceLines,tierPriceQuestion} from "./ai-sales-consultation";
 import {customerRequestsHuman} from "./messenger-sale-memory";
 import {norm,sensitiveQuestion,explicitStop} from "./ai-sales-timeout-policy";
 import {askedOffer,hasPoster} from "./poster-offers";
 import {venues} from "./venues";
 import {wantsMapDistance,mapDistanceReply,directionUrl} from "./messenger-maps-guide";
+import {drinksCounterReply,ticketDrinksReply,emailAddressOnlyQuestion} from "./ai-sales-playbook";
 type Turn={sender:string;body:string;staff_name?:string|null};
 const clarify="Mình đang hỏi đêm của ca sĩ nào hoặc ngày diễn nào ạ?";
 const water=/\b(?:nuoc(?: uong| suoi| ngot)?|do uong|thuc uong)\b/;
@@ -17,7 +18,7 @@ const access=/\b(?:xe lan|han che di lai|kho di lai|kho di bo|tranh (?:bac|cau t
 function topics(q:string){
  const s=norm(q);
  return {water:water.test(s)&&!(/\b(?:nuoc ngoai|nuoc mat|nuoc hoa|nuoc nha|ca nuoc|trong nuoc|dat nuoc)\b/.test(s)),
-  route:wantsMapDistance(q)||route.test(s)||(/\bmap\b/.test(s)&&!/\b(?:ghe|cho ngoi|seat)\b/.test(s)),
+  route:!emailAddressOnlyQuestion(q)&&(wantsMapDistance(q)||route.test(s)||(/\bmap\b/.test(s)&&!/\b(?:ghe|cho ngoi|seat)\b/.test(s))),
   tracks:tracks.test(s),access:access.test(s)};
 }
 const hasTopic=(t:ReturnType<typeof topics>)=>Object.values(t).some(Boolean);
@@ -32,24 +33,24 @@ export async function showServiceReply(body:string,history:readonly Turn[],known
  }
  if(!hasTopic(t))return null;
  const s=norm(q),notes:string[]=[];
- const asksIncluded=t.water&&included.test(s);
- const asksPrice=/\b(?:gia ve|gia (?:hang |ve )?vip|ve bao nhieu|bang gia ve)\b/.test(s);
+ const asksIncluded=t.water&&(included.test(s)||/\b(?:ve|tien nuoc|tinh ca|tinh trong)\b/.test(s));
+ const asksPrice=tierPriceQuestion(q)||/\b(?:gia ve|gia (?:hang |ve )?vip|ve bao nhieu|bang gia ve)\b/.test(s);
+ const asksDrinksPrice=t.water&&/\b(?:gia (?:chai |ly |coc )?(?:nuoc|do uong|thuc uong)|(?:nuoc|do uong|thuc uong)(?: [a-z]+){0,3} (?:gia|bao nhieu)|menu|thuc don|bang gia (?:nuoc|do uong|thuc uong))\b/.test(s);
  const listSongs=/\b(?:danh sach|bai (?:gi|nao)|nhung bai|ca khuc nao|setlist|set list)\b/.test(s);
- if(t.water && !asksIncluded && !asksPrice && !t.route && !t.tracks && !t.access && !/ghe|cho ngoi|so do|dat ve|mang|giao|gia nuoc|dat truoc/.test(s))return {body:"Ban tổ chức có điểm bán nước ngay trong khu diễn, mình có thể gọi nước tại đó ạ.",continueSales:false};
+ const needsSeats=/\b(?:ghe dep|cho (?:nao )?(?:ngoi )?dep|chon ghe|so do(?: ghe)?|con (?:(?:\d+|mot|hai|ba|bon|nam|sau|bay|tam|chin|muoi) )?(?:ghe|ve|cho)|ghe trong|ghe lien nhau|chinh dien|gan san khau|link dat ve|(?:muon|can) (?:mua|dat) (?:(?:\d+|mot|hai|ba|bon|nam|sau|bay|tam|chin|muoi) )?ve|dat ve)\b/.test(s) && !t.access;
+ if(t.water && !asksPrice && !asksDrinksPrice && !needsSeats && !t.route && !t.tracks && !t.access && !/ghe|cho ngoi|so do|dat ve|mang|giao|dat truoc/.test(s))return {body:asksIncluded?ticketDrinksReply:drinksCounterReply,continueSales:false};
  const shows=await listAiSalesShows();
  const memory=salesPreferences(history,shows,known);
  const show=memory.showSelectionUnresolved?undefined:shows.find(x=>x.id===memory.showId);
  const explicitVenue=/\bccc\b/.test(s)?"ccc":/\b(?:san khau lao cai|cam duong|phu thinh)\b/.test(s)?"laocai":undefined;
  const routeVenue=venues.find(v=>v.id===(show?.venueId||(!memory.showSelectionUnresolved?explicitVenue:undefined)));
- const needsShow=asksIncluded||t.tracks||(t.route&&!routeVenue)||asksPrice;
+ const needsShow=t.tracks||(t.route&&!routeVenue)||asksPrice;
  const stopSales=/(?:chi tham khao|xem truoc|chua muon dat)/.test(s);
  if(t.water){
    if(/\bmang\b/.test(s))notes.push("Em chưa có xác nhận về việc mang đồ uống từ ngoài vào.");
-   if(/\bgia (?:chai |ly |coc )?nuoc\b/.test(s))notes.push("Em chưa có bảng giá đồ uống tại quầy.");
+   if(asksDrinksPrice)notes.push("Em chưa có bảng giá hoặc thực đơn đồ uống tại quầy.");
    if(/\b(?:tai ghe|den ghe|tan ghe|dat truoc)\b/.test(s))notes.push("Em chưa có xác nhận về dịch vụ đặt trước hoặc giao nước tận ghế.");
-   if(asksIncluded && /\b(?:voucher|combo)\b/.test(s))notes.push("Quyền lợi nước uống tùy loại voucher. Mình gửi em tên hoặc ảnh voucher để em kiểm tra nhé.");
-   else if(asksIncluded && show)notes.push(show.id==="dinh-dung-2811"?"Vé đêm Đình Dũng không kèm nước uống ạ.":"Em chưa có xác nhận vé đêm "+show.artist+" có bao gồm nước uống.");
-   notes.push("Ban tổ chức có điểm bán nước ngay trong khu diễn, mình có thể gọi nước tại đó ạ.");
+   notes.push(asksIncluded?ticketDrinksReply:drinksCounterReply);
  }
  if(t.route && routeVenue){
    const venue=routeVenue;
@@ -72,7 +73,6 @@ export async function showServiceReply(body:string,history:readonly Turn[],known
  if(askedOffer(q) && show && hasPoster(show.id) && !t.access)notes.push(askedOffer(q)!);
  if(!show && needsShow && !t.access && !/\b(?:voucher|combo)\b/.test(s))notes.push(clarify);
  // Seat selection and booking still use the normal worker; append the verified FAQ to that reply.
- const needsSeats=/\b(?:ghe dep|cho (?:nao )?(?:ngoi )?dep|chon ghe|so do ghe|con ghe|ghe trong|chinh dien|gan san khau|link dat ve)\b/.test(s) && !t.access;
  if(!notes.length)return null;
  return {body:notes.join("\n"),continueSales:needsSeats&&!stopSales};
 }

@@ -174,15 +174,16 @@ test('referral subscription preserves unrelated fields, verifies both ends, and 
 });
 test('drinks, directions, published program and seat preferences via Messenger worker',async()=>{
  const ask=async(q,prior=[],options={})=>(await inbox(q,prior,false,options)).join(' ');
- assert.match(await ask('Vé Đình Dũng có kèm nước không?'),/không kèm nước uống[\s\S]+gọi nước/);
- const water=await ask('Trong khu diễn có bán đồ uống không?',[],{fresh:true});assert.match(water,/điểm bán nước/);assert.doesNotMatch(water,/ca sĩ nào/);
- assert.match(await ask('Vé Khắc Việt có bao gồm nước uống?'),/chưa có xác nhận/);
+ assert.match(await ask('Vé Đình Dũng có kèm nước không?'),/không bao gồm nước uống[\s\S]+quầy pha chế[\s\S]+nhân viên hỗ trợ gọi nước/);
+ const water=await ask('Trong khu diễn có bán đồ uống không?',[],{fresh:true});assert.match(water,/quầy pha chế/);assert.doesNotMatch(water,/ca sĩ nào/);
+ const nextShowWater=await ask('Vé Khắc Việt có bao gồm nước uống?');assert.match(nextShowWater,/không bao gồm nước uống/);assert.doesNotMatch(nextShowWater,/chưa có xác nhận|ca sĩ nào/);
+ assert.match(await ask('Vé có kèm đồ uống không?',[],{fresh:true}),/không bao gồm nước uống[\s\S]+nhân viên/);
  const map=await ask('Có map chỉ đường không?');
  assert.ok(decodeURIComponent(map).includes('002 Phan Xi Păng'));assert.match(map,/google\.com\/maps\/dir/);assert.doesNotMatch(map,/iextra.net\/show/);
  const laocai=await ask('Map chỉ đường đêm Thái Học');assert.match(decodeURIComponent(laocai),/68P Phú Thịnh, Cam Đường/);assert.doesNotMatch(laocai,/CCC/);
  const noShow=await ask('Cho em xin map chỉ đường',[],{fresh:true});assert.match(noShow,/ca sĩ nào/);assert.doesNotMatch(noShow,/https/);
  const all=await ask('Show có kèm nước và hát bao nhiêu bài? Có map chỉ đường không?',[],{setlist:'Bài một\n\nBài hai'});
- assert.match(all,/không kèm nước/);assert.match(all,/có 2 bài/);assert.match(all,/Google Maps/);
+ assert.match(all,/không bao gồm nước/);assert.match(all,/có 2 bài/);assert.match(all,/Google Maps/);
  assert.match(await ask('Đêm Khắc Việt hát mấy bài?'),/chưa công bố/);
  assert.match(await ask('Có chỗ nào ngồi đẹp không?'),/gần ca sĩ hay chính diện/);
  const seats=await ask('Có chỗ nào ngồi đẹp không?', ['Hai vợ chồng đi đêm Đình Dũng, 700 nghìn cả hai, thích chính diện']);
