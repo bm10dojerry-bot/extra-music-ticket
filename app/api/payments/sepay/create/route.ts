@@ -29,6 +29,7 @@ export async function POST(req:NextRequest){
  const counts=Object.fromEntries(layoutRows.map(r=>[r.row_code,r.seat_count]));
  const valid=new Map(seatsFor(show.venue as VenueId,counts,show.id).map(s=>[s.id,s.zone]));
  const central=body?.offer==="minh-vuong-gift";
+ if(central && seats.length > 5) return NextResponse.json({error:"Mỗi đơn ưu đãi được chọn tối đa 5 ghế."},{status:400});
  if(central&&(show.id!=="minh-vuong-0512"||promotion!=="none"||childSeats.length||seats.some((id:string)=>!/^([GH])(1[6-9]|[2-5][0-9]|6[0-5])$/.test(id)||valid.get(id)!=="D")))return NextResponse.json({error:"Ưu đãi chỉ áp dụng cho ghế trung tâm G16–G65 và H16–H65."},{status:400});
  let amount=0;for(const id of seats as string[]){const zone=valid.get(id),price=zone?show.prices[zone as "A"|"B"|"C"|"D"]:null;if(!zone||!Number.isSafeInteger(price)||!price||price<=0)return NextResponse.json({error:"Ghế hoặc giá vé không hợp lệ."},{status:400});amount+=central?100000:seatFare(price,childSeats.includes(id))}
  if(promotion==="couple5")amount=Math.round(amount*95/100);
