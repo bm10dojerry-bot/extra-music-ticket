@@ -2,8 +2,9 @@
 import {useRef,useState,type FormEvent} from "react";
 
 type Result={code:string;show:string;detail:string;waiting?:boolean;confirmed:boolean;url?:string;mail?:string};
-export default function TicketCheck(){
-  const [mode,setMode]=useState<"normal"|"urgent"|null>(null);
+export default function TicketCheck({selectedMode}:{selectedMode?:"normal"|"urgent"}){
+  const [localMode,setMode]=useState<"normal"|"urgent"|null>(null);
+  const mode=selectedMode??localMode;
   const [results,setResults]=useState<Result[]>([]);
   const [message,setMessage]=useState("");
   const [busy,setBusy]=useState(false);
@@ -51,10 +52,10 @@ export default function TicketCheck(){
     finally{if(current===generation.current)setBusy(false);}
   }
   return <section className="ticket-check" aria-label="Kiểm tra vé khách hàng">
-    <div className="check-modes">
+    {!selectedMode&&<div className="check-modes">
     <button type="button" aria-pressed={mode==="normal"} onClick={()=>{clear();setMode("normal");}}>Kiểm tra vé</button>{" "}
     <button type="button" aria-pressed={mode==="urgent"} onClick={()=>{clear();setMode("urgent");}}>Check vé khẩn cấp</button>
-    </div>
+    </div>}
     {mode&&<form key={mode} onSubmit={check} onChange={clear}>
       {mode==="urgent"&&<aside><strong>Khách đã chuyển tiền nhưng chưa nhận vé?</strong><p>Tra theo email đặt vé khi khách chuyển sau 15 phút giữ ghế hoặc ghi sai nội dung chuyển khoản.</p></aside>}
       {mode==="normal"&&<label>Tra theo <select name="field"><option value="code">Mã đơn</option><option value="buyer_phone">Số điện thoại</option><option value="buyer_email">Email</option></select></label>}{" "}
