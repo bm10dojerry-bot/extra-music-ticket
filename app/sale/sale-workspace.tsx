@@ -14,12 +14,13 @@ type ShowOption={id:string;artist:string;date:string;time:string;venue:string;st
 type Lead={id:string;show_id:string;customer_name:string;customer_phone:string;note:string;status:string;status_confirmed:boolean;created_at:string};
 type PaidCustomer={code:string;show_id:string;seats:string[];buyer_name:string;buyer_phone:string;buyer_email:string;amount_vnd:number;paid_at:string;email_status?:"sent"|"sending"|"queued"|null};
 type Report=StaffSaleReportResponse;
-type Tab="home"|"tickets"|"commission"|"customers";
+type Tab="diagnostics"|"home"|"tickets"|"commission"|"customers";
 type LoadPart="customers"|"report"|"shows";
 const tabs:ReadonlyArray<{id:Tab;label:string;title:string;description:string}>=[
  {id:"home",label:"Home",title:"Tổng quan của bạn",description:"Doanh số và kết quả bán vé của riêng bạn."},
  {id:"tickets",label:"Bán vé",title:"Bán vé",description:"Chọn show, giữ ghế và theo dõi thanh toán cho khách."},
  {id:"commission",label:"Hoa hồng",title:"Hoa hồng",description:"Theo dõi hoa hồng và tiến độ từng bậc của mỗi show."},
+ {id:"diagnostics",label:"Check vé khẩn cấp",title:"Check vé khẩn cấp",description:"Tra cứu tình trạng thanh toán và trả vé cho khách."},
  {id:"customers",label:"Chăm sóc khách hàng",title:"Chăm sóc khách hàng",description:"Tra cứu vé, cập nhật khách đang chăm sóc và trả lời tư vấn."},
 ];
 const leadStatuses=[["new","Mới"],["contacted","Đã liên hệ"],["awaiting_payment","Chờ thanh toán"],["cancelled","Hủy"]] as const;
@@ -39,7 +40,7 @@ function MenuIcon({tab}:{tab:Tab}){
 export default function SaleWorkspace({name}:{name:string}){
  useLiveSalePresence();
  const [activeTab,setActiveTab]=useState<Tab>("home");
- const [visited,setVisited]=useState<Record<Tab,boolean>>({home:true,tickets:false,commission:false,customers:false});
+ const [visited,setVisited]=useState<Record<Tab,boolean>>({diagnostics:false,home:true,tickets:false,commission:false,customers:false});
  const [loading,setLoading]=useState<Record<LoadPart,boolean>>({customers:true,report:true,shows:true});
  const [loadErrors,setLoadErrors]=useState<Partial<Record<LoadPart,string>>>({});
  const [customersReady,setCustomersReady]=useState(false);
@@ -124,7 +125,7 @@ export default function SaleWorkspace({name}:{name:string}){
     </div>
    </aside>
 
-   <main className={styles.main} aria-labelledby="sale-workspace-title"><TicketCheck/>
+   <main className={styles.main} aria-labelledby="sale-workspace-title">
     <div className={styles.mobileAccount}><div><span>+1 EXTRA · SALE</span><strong>{name}</strong></div><div className={styles.mobileUtilities}><a href="/reset-password?from=sale">Đổi mật khẩu</a><form action="/api/staff/logout" method="post"><button type="submit">Đăng xuất</button></form></div></div>
     <header className={styles.pageHeader}>
      <div><p className={styles.eyebrow}>SALE / {current.label.toLocaleUpperCase("vi")}</p><h1 id="sale-workspace-title" tabIndex={-1} ref={heading}>{current.title}</h1><p className={styles.description}>{current.description}</p></div>
@@ -151,6 +152,7 @@ export default function SaleWorkspace({name}:{name:string}){
      </section>
     </section>
 
+    {activeTab==="diagnostics"&&<section id="sale-panel-diagnostics" className={styles.view} aria-labelledby="sale-nav-diagnostics"><TicketCheck/></section>}
     {visited.tickets?<section key="tickets" id="sale-panel-tickets" className={styles.view} hidden={activeTab!=="tickets"} aria-labelledby="sale-nav-tickets"><SeatBooking shows={shows} active={activeTab==="tickets"} onPaid={refresh}/></section>:null}
     {visited.commission?<section key="commission" id="sale-panel-commission" className={styles.view} hidden={activeTab!=="commission"} aria-labelledby="sale-nav-commission"><CommissionSummary report={report} ownOnly refreshing={loading.report} onRefresh={refresh}/></section>:null}
     {visited.customers?<section key="customers" id="sale-panel-customers" className={styles.view} hidden={activeTab!=="customers"} aria-labelledby="sale-nav-customers">
