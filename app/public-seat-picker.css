@@ -30,3 +30,32 @@
 }
 
 .epp-seats button.chosen[data-child="true"] { background: #146442; color: white; }
+
+/* Public booking controls */
+.extra-public-picker { --epp-muted:#babac5; }
+.extra-public-picker h4 { margin:22px 0 10px; }
+.epp-guided-flow .epp-options { background:#191a20; border-radius:14px; padding:12px; }
+.extra-public-picker :is(.epp-tier,.epp-rows button,.epp-directions button) {
+  position:relative; border-radius:12px; background:#202128;
+  padding:12px 14px; border:1px solid #41424b;
+}
+.extra-public-picker .epp-tier {border-left:4px solid var(--epp-tier)!important;}
+.extra-public-picker :is(.epp-tier,.epp-rows button,.epp-directions button).active {
+  background:color-mix(in srgb,var(--epp-tier) 16%,#17181e);
+  border-color:var(--epp-tier); box-shadow:inset 0 0 0 1px var(--epp-tier);
+}
+.extra-public-picker button.active strong:first-of-type::before {
+  content:"✓ "; color:var(--epp-tier);
+}
+.epp-rows button,.epp-directions button {text-align:left;}
+.epp-chips button {border-radius:999px;}
+.epp-next {border:1px solid #41424b; border-radius:14px; padding:12px 14px;}
+.epp-options input[type="checkbox"] { accent-color:#e43b52; }
+@media (hover:hover) {
+  .extra-public-picker :is(.epp-tier,.epp-rows button,.epp-directions button):enabled:hover {border-color:var(--epp-tier);}
+}
+@media(max-width:600px){
+  .extra-public-picker .epp-tier {min-height:60px!important;}
+  .epp-tiers {gap:7px;}
+  .epp-guided-flow .epp-options {padding:10px;}
+}
