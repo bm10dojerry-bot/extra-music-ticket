@@ -21,3 +21,10 @@
 .epp-guided-flow{grid-template-columns:minmax(0,1fr)!important}.epp-guided-flow>[hidden]{display:none!important}.epp-guided-flow>.extra-show-checkout{position:static}.epp-guided-flow>.panel,.epp-guided-flow>.extra-show-map-panel,.epp-guided-flow>.extra-show-checkout{min-width:0;max-width:100%}.epp-options{border:1px solid #3d3d46;border-radius:10px;padding:10px;margin:12px 0;color:#d1d1d8;font-size:13px}.epp-options summary{cursor:pointer;min-height:30px;font-weight:700}.epp-options select{max-width:100%}.epp-scroll-target{scroll-margin-top:16px}
 @media(min-width:760px){.epp-tiers{grid-template-columns:1fr 1fr}.epp-seats{grid-template-columns:repeat(auto-fill,minmax(54px,1fr))}.epp-map svg{max-height:450px}.epp-guided-flow{max-width:970px;margin-left:auto;margin-right:auto}}
 @media(max-width:750px){.extra-public-picker h3{font-size:19px}.epp-tier strong{font-size:15px}.epp-guided-flow .extra-show-checkout{position:static}.epp-options{padding:8px}.epp-guided-flow>.panel{padding:13px}.epp-map svg{max-height:43dvh}}
+
+@media (min-width: 1024px) and (hover: hover) and (pointer: fine) {
+  .workspace.epp-guided-flow {
+    width: 100%;
+    max-width: 100%;
+  }
+}
