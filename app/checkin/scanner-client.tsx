@@ -41,6 +41,7 @@ export default function CheckinPage({embedded=false}:{embedded?:boolean}){
  useEffect(()=>{setDemo(new URLSearchParams(window.location.search).get("demo")==="1");return ()=>{void audio.current?.close()}},[]);
  function prepareSound(){
   try{
+   window.speechSynthesis?.getVoices();
    const ctx=audio.current??new AudioContext();
    audio.current=ctx;void ctx.resume().catch(()=>{});
    if(!spoken.current)spoken.current=ctx.decodeAudioData(Uint8Array.from(atob(usedTicketAudio),c=>c.charCodeAt(0)).buffer);
@@ -53,7 +54,18 @@ export default function CheckinPage({embedded=false}:{embedded?:boolean}){
   if(!ctx||ctx.state!=="running")return;
   if(used){
    navigator.vibrate?.([90,60,90]);
-   void spoken.current?.then(buffer=>{const voice=ctx.createBufferSource();voice.buffer=buffer;voice.connect(ctx.destination);voice.start()}).catch(()=>{});
+   const fallback=()=>{void spoken.current?.then(buffer=>{const voice=ctx.createBufferSource();voice.buffer=buffer;voice.connect(ctx.destination);voice.start()}).catch(()=>{});};
+   const synth=window.speechSynthesis;
+   const voices=synth?.getVoices().filter(v=>/^vi(?:[-_]|$)/i.test(v.lang));
+   const preferred=voices?.find(v=>v.localService && /premium|enhanced|natural/i.test(v.name))??voices?.find(v=>v.localService);
+   if(!preferred){fallback();return}
+   try{
+    synth.cancel();
+    const phrase=new SpeechSynthesisUtterance("Vé đã qua sử dụng.");
+    phrase.voice=preferred;phrase.lang=preferred.lang;phrase.rate=0.95;phrase.volume=1;
+    phrase.onerror=event=>{if(event.error!=="interrupted" && event.error!=="canceled")fallback()};
+    synth.speak(phrase);
+   }catch{fallback()}
    return;
   }
   const tone=ctx.createOscillator(),gain=ctx.createGain(),now=ctx.currentTime;
