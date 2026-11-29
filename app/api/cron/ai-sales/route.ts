@@ -5,6 +5,7 @@ import {timingSafeEqual} from "node:crypto";
 import {runAiSalesQueue} from "../../../../lib/ai-sales";
 import {sendAiSalesOwnerNotifications} from "../../../../lib/ai-sales-notifications";
 import {runDayBefore} from "../../../../lib/messenger-day-before";
+import {runAttention30} from "../../../../lib/ai-sales-attention30";
 import {runAiSalesFollowup} from "../../../../lib/ai-sales-followup";
 import {runAiSalesManualTimeout} from "../../../../lib/ai-sales-manual-timeout";
 import {runCommentQueue} from "../../../../lib/ai-comment-leads";
@@ -22,6 +23,7 @@ export async function GET(req:NextRequest){
   const dayBefore=worker.enabled&&worker.ready?await runDayBefore():{sent:0};
   const notifications=await sendAiSalesOwnerNotifications();
   const followup=worker.enabled&&worker.ready?await runAiSalesFollowup():{enabled:false,sent:0};
-  return NextResponse.json({...worker,comments,dayBefore,notifications,followup,manualTimeout,recovery},{headers:{"Cache-Control":"no-store"}});
+  const attention30=worker.enabled&&worker.ready?await runAttention30():{enabled:false,eligible:0,sent:0,skipped:0,uncertain:0};
+  return NextResponse.json({...worker,comments,dayBefore,notifications,followup,manualTimeout,recovery,attention30},{headers:{"Cache-Control":"no-store"}});
  }catch{console.warn("[ai-sales] Scheduled run unavailable");return NextResponse.json({error:"AI sales processing temporarily unavailable"},{status:503,headers:{"Cache-Control":"no-store"}});}
 }
