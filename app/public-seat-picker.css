@@ -74,3 +74,6 @@
 
 .epp-options fieldset .quantity-trigger{display:grid;place-content:center;gap:1px;padding:2px 4px;min-height:44px}
 .epp-options fieldset .quantity-trigger span{font-size:12px}.epp-options fieldset .quantity-trigger strong{font-size:15px;line-height:1.1}
+
+.ticket-offer-strip { scrollbar-width: none; }
+.ticket-offer-strip::-webkit-scrollbar { display: none; }
