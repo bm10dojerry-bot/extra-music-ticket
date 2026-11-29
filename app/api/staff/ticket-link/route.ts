@@ -45,3 +45,22 @@ export async function GET(req:NextRequest){
     return respond({error:"Chưa thể lấy liên kết vé. Vui lòng thử lại."},503);
   }
 }
+
+export async function POST(req:NextRequest){
+  const actor=await requireRole(["sale","admin"]);
+  if(!actor)return respond({error:"Không có quyền trả vé."},403);
+  const verified=await GET(req);
+  if(!verified.ok)return verified;
+  const {code,url}=await verified.json();
+  try{
+    const orders=await staffDb("extra_payment_orders?code=eq."+encodeURIComponent(code)+"&status=eq.paid&select=buyer_email,sale_staff_id,access_token&limit=1");
+    const order=orders?.[0];
+    if(!order||!canReadSaleOrder(actor,order)||ticketLinkUrl(code,order.access_token)!==url)return notFound();
+    const to=order.buyer_email,from=process.env.REPORT_FROM_EMAIL,key=process.env.RESEND_API_KEY;
+    if(!to||!from||!key)return respond({code,url,mail:"Chưa gửi được email. Sale có thể sao chép link gửi khách."});
+    const response=await fetch("https://api.resend.com/emails",{method:"POST",headers:{
+      Authorization:"Bearer "+key,"Content-Type":"application/json","Idempotency-Key":"sale-ticket-return-"+code+"-"+encodeURIComponent(to)
+    },body:JSON.stringify({from,to,subject:"Vé +1 Extra Music Show · "+code,text:"Anh/chị mở vé điện tử tại đường dẫn sau:\n"+url})});
+    return respond({code,url,mail:response.ok?"Dịch vụ email đã nhận yêu cầu gửi vé.":"Chưa xác nhận gửi email. Sale có thể sao chép link gửi khách."});
+  }catch{return respond({code,url,mail:"Chưa xác nhận gửi email. Sale có thể sao chép link gửi khách."});}
+}
