@@ -1,6 +1,7 @@
 "use client";
 
 import {useCallback,useEffect,useRef,useState} from "react";
+import TicketCheck from "./ticket-check";
 import SeatBooking from "./seat-booking";
 import SupportInbox from "../support-inbox";
 import {useLiveSalePresence} from "../live-presence";
@@ -123,7 +124,7 @@ export default function SaleWorkspace({name}:{name:string}){
     </div>
    </aside>
 
-   <main className={styles.main} aria-labelledby="sale-workspace-title">
+   <main className={styles.main} aria-labelledby="sale-workspace-title"><TicketCheck/>
     <div className={styles.mobileAccount}><div><span>+1 EXTRA · SALE</span><strong>{name}</strong></div><div className={styles.mobileUtilities}><a href="/reset-password?from=sale">Đổi mật khẩu</a><form action="/api/staff/logout" method="post"><button type="submit">Đăng xuất</button></form></div></div>
     <header className={styles.pageHeader}>
      <div><p className={styles.eyebrow}>SALE / {current.label.toLocaleUpperCase("vi")}</p><h1 id="sale-workspace-title" tabIndex={-1} ref={heading}>{current.title}</h1><p className={styles.description}>{current.description}</p></div>
