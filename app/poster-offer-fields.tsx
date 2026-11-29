@@ -30,7 +30,7 @@ export function PosterOfferFields({value,children}:{value:ReturnType<typeof useP
   }
   return <div><fieldset style={{border:0,padding:0,margin:0,minWidth:0}}>
     <legend>Ưu đãi (tuỳ chọn) {edges.left&&<button type="button" aria-label="Cuộn sang trái" onClick={()=>shift(-1)}>←</button>} {edges.right&&<button type="button" aria-label="Cuộn sang phải" onClick={()=>shift(1)}>→</button>}</legend>
-    <div ref={strip} style={{display:"grid",gridAutoFlow:"column",gridAutoColumns:"minmax(max-content, 1fr)",gridTemplateRows:"auto",overflowX:"auto",maxWidth:"100%",whiteSpace:"nowrap",gap:4}}>
+    <div className="ticket-offer-strip" ref={strip} style={{display:"grid",gridAutoFlow:"column",gridAutoColumns:"minmax(max-content, 1fr)",gridTemplateRows:"auto",overflowX:"auto",maxWidth:"100%",whiteSpace:"nowrap",gap:4}}>
       {children}
       {(Object.keys(offers) as Offer[]).filter(id=>id!=="none").map(id=>(
         <label key={id} style={{display:"flex",flexDirection:"column",justifyContent:"center",alignItems:"center",textAlign:"center",gap:2,border:"1px solid #555",borderRadius:8,padding:"2px 4px",fontSize:12,minHeight:44,cursor:"pointer"}}>
