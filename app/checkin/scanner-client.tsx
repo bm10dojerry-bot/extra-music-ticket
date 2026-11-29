@@ -56,24 +56,24 @@ export default function CheckinPage({embedded=false}:{embedded?:boolean}){
   if(!show){setMessage("Chọn show trước khi quét");return}
   if(!startBusy())return;
   setMessage("");
-  try{const c=parse(raw);if(c.kind==="group"){const d=await groupCall(c,"inspect");if(d.result!=="ready")throw Error(labels[d.result]||"Không xác minh được đơn");setGroup(d);setQuantity(d.remaining>0?1:0);if(autoAdmitSingle && d.total===1 && d.remaining===1)singleOrder=d;if(!d.remaining)setMessage("Đơn đã check-in đủ");}else{setGroup(null);const res=await fetch("/api/staff/checkin",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({ticket:c.ticket,secret:c.secret,show,action:"inspect"})});const info=await res.json();if(!res.ok)throw Error(info.error||"Chưa đọc được vé");setMessage(fareLabel(info)+(info.used?" · Đã sử dụng":" · Chờ xác nhận"))}}
-  catch(e){setMessage(e instanceof Error?e.message:"Không đọc được QR")}finally{endBusy()}
+  try{const c=parse(raw);if(c.kind==="group"){const d=await groupCall(c,"inspect");if(d.result!=="ready")throw Error(labels[d.result]||"Không xác minh được đơn");setGroup(d);setQuantity(d.remaining>0?1:0);if(autoAdmitSingle && d.total===1 && d.remaining===1)singleOrder=d;if(!d.remaining){setMessage("⚠️ Đơn đã check-in đủ");if(autoAdmitSingle)clearScan()}}else{setGroup(null);const res=await fetch("/api/staff/checkin",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({ticket:c.ticket,secret:c.secret,show,action:"inspect"})});const info=await res.json();if(!res.ok)throw Error(info.error||"Chưa đọc được vé");setMessage(fareLabel(info)+(info.used?" · Đã sử dụng":" · Chờ xác nhận"))}}
+  catch(e){if(autoAdmitSingle)clearScan();setMessage(e instanceof Error?e.message:"Không đọc được QR")}finally{endBusy()}
   if(singleOrder && rawRef.current===raw)await confirm(singleOrder);
  }
  captured.current=(raw:string)=>{
   if(!show||storageBlocked||rawRef.current||busyRef.current||request.current)return;
   setRaw(raw);
   try{
-   if(parse(raw).kind==="seat"){void confirm();return}
+   if(parse(raw).kind==="seat"){void confirm(undefined,true);return}
    void read(raw,true);
-  }catch(error){setMessage(error instanceof Error?error.message:"QR không hợp lệ")}
+  }catch(error){clearScan();setMessage(error instanceof Error?error.message:"QR không hợp lệ")}
  };
  useEffect(()=>{if(!camera)return;let alive=true,detecting=false,lastSeen="";let timer:ReturnType<typeof setInterval>|undefined;
  async function start(){try{const w=window as unknown as {BarcodeDetector?:new(o:{formats:string[]})=>Scanner};if(!w.BarcodeDetector)throw Error("Trình duyệt chưa hỗ trợ quét trực tiếp; dùng Chrome hoặc dán QR.");const detector=new w.BarcodeDetector({formats:["qr_code"]});const s=await navigator.mediaDevices.getUserMedia({video:{facingMode:"environment"},audio:false});if(!alive){s.getTracks().forEach(t=>t.stop());return}stream.current=s;if(video.current){video.current.srcObject=s;await video.current.play()}
  timer=setInterval(async()=>{if(detecting||!video.current||video.current.readyState<2)return;detecting=true;try{const f=await detector.detect(video.current);if(!alive)return;const raw=f[0]?.rawValue||"";if(!raw){lastSeen="";return}if(raw!==lastSeen&&!rawRef.current&&!busyRef.current&&!request.current){lastSeen=raw;captured.current(raw)}}catch{}finally{detecting=false}},300);
  }catch(e){if(alive){setMessage(e instanceof Error?e.message:"Không mở được camera");setCamera(false)}}}
  void start();return()=>{alive=false;if(timer)clearInterval(timer);stream.current?.getTracks().forEach(t=>t.stop());stream.current=null}},[camera]);
- async function confirm(singleOrder?:Group){
+ async function confirm(singleOrder?:Group,cameraSeat=false){
   if(storageBlocked||!show||!startBusy())return;
   setMessage("");
   try{
@@ -99,7 +99,10 @@ export default function CheckinPage({embedded=false}:{embedded?:boolean}){
     throw Error(labels[d.result]||"Không thể check-in nhóm");
    }
    const r=await fetch("/api/staff/checkin",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({ticket:c.ticket,secret:c.secret,show})});
-   const d=await r.json();if(d.result!=="checked_in")throw Error(d.error||labels[d.result]||"Vé không hợp lệ");
+   const d=await r.json();if(d.result!=="checked_in"){
+    if(cameraSeat && r.status>=400 && r.status<500)clearScan();
+    throw Error(d.result==="already_used"?"⚠️ Vé đã check-in trước đó":d.error||labels[d.result]||"Vé không hợp lệ");
+   }
    setMessage(fareLabel(d)+" · Đã check-in");clearScan();void refresh();
   }catch(e){if(request.current)setUncertain(true);setMessage(e instanceof Error?e.message:"Chưa nhận được kết quả check-in")}finally{endBusy()}
  }
