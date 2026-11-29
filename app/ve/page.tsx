@@ -2,7 +2,7 @@
 import {useEffect,useState} from "react";
 import {artistPhotoNotice} from "../../lib/show-family-policy";
 import QRCode from "qrcode";
-type Ticket={id:string;seat:string;zone:string|null;checkedIn:boolean;qrValue:string};
+type Ticket={fare?:string;id:string;seat:string;zone:string|null;checkedIn:boolean;qrValue:string};
 type Data={code:string;showId:string;showTitle:string;artist:string|null;showDate:string|null;showTime:string|null;venueName:string|null;venueAddress:string|null;buyerName:string;isVipInvitation?:boolean;amount:number;groupQrValue?:string;tickets:Ticket[]};
 export default function TicketsPage(){
  const [data,setData]=useState<Data|null>(null),[error,setError]=useState(""),[images,setImages]=useState<Record<string,string>>({});
@@ -23,11 +23,11 @@ export default function TicketsPage(){
  {images.group?<img src={images.group} alt="QR check-in cả đơn hàng" width={260} height={260} style={{maxWidth:"100%",height:"auto",background:"white",padding:8,borderRadius:10}}/>:<p>Đang tạo QR nhóm...</p>}
  <h3>QR CHECK-IN CẢ ĐƠN</h3><p>Đã vào {data.tickets.filter(t=>t.checkedIn).length}/{data.tickets.length} · trạng thái tại lúc tải vé</p>
  <p>Chỉ quét một mã cho nhóm. Nếu đến nhiều đợt, nhân viên ghi nhận số người thực tế. Giữ kín mã này.</p></section>}
- <details open={!data.groupQrValue}><summary style={{cursor:"pointer",padding:16,marginBottom:16}}>QR riêng từng ghế (dự phòng)</summary>
+ <details open={!data.groupQrValue}><summary style={{cursor:"pointer",padding:16,marginBottom:16}}>{data.groupQrValue?"QR riêng từng ghế (dự phòng)":"Vé và mã QR theo từng ghế"}</summary>
  <div style={{display:"grid",gap:24}}>{data.tickets.map((t,i)=><section key={t.id} style={{border:"1px solid #65343d",borderRadius:22,overflow:"hidden",background:"#161719",boxShadow:"0 20px 50px #0007"}}>
  <div style={{textAlign:"center",padding:"18px 20px 0",color:"#d4c4c7",fontSize:14}}>{data.isVipInvitation?"Khách mời VIP":t.zone==="A"||t.zone==="B"?"The VIP":"Khách hàng"}: <strong style={{color:"#fff"}}>{data.buyerName}</strong></div>
- <div style={{background:"linear-gradient(135deg,#481b27,#161719 70%)",padding:"30px 24px 25px",textAlign:"center",borderBottom:"1px dashed #806b4c"}}>
- <div style={{fontSize:11,color:"#ff8995",letterSpacing:4}}>{data.isVipInvitation?"VÉ MỜI VIP · +1 EXTRA MUSIC SHOW":"VÉ ĐIỆN TỬ · +1 EXTRA MUSIC SHOW"}</div>
+ <div style={{background:t.fare==="child"?"#146442":t.fare==="adult"?"#98263a":"#481b27",padding:"30px 24px 25px",textAlign:"center",borderBottom:"1px dashed #806b4c"}}>
+ <div style={{fontSize:11,color:"#ff8995",letterSpacing:4}}>{data.isVipInvitation?"VÉ MỜI VIP · +1 EXTRA MUSIC SHOW":t.fare==="child"?"VÉ TRẺ EM · "+t.seat:t.fare==="adult"?"VÉ NGƯỜI LỚN · "+t.seat:"VÉ ĐIỆN TỬ · +1 EXTRA MUSIC SHOW"}</div>
  <div style={{fontSize:28,fontWeight:800,marginTop:15,letterSpacing:1}}>{data.artist||"+1 EXTRA MUSIC SHOW"}</div>
  <div style={{fontSize:13,color:"#ffc3c9",marginTop:10}}>{data.showTitle}</div>
  </div>
