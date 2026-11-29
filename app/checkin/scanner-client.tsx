@@ -50,30 +50,41 @@ export default function CheckinPage({embedded=false}:{embedded?:boolean}){
   if(!d.result)throw Error(d.error||"Không đọc được QR");
   return d as Group;
  }
- async function read(raw:string){
+ async function read(raw:string,autoAdmitSingle=false){
+  let singleOrder:Group|undefined;
   if(storageBlocked||request.current){setMessage("Cần hoàn tất yêu cầu trước khi quét mã khác");return}
   if(!show){setMessage("Chọn show trước khi quét");return}
   if(!startBusy())return;
   setMessage("");
-  try{const c=parse(raw);if(c.kind==="group"){const d=await groupCall(c,"inspect");if(d.result!=="ready")throw Error(labels[d.result]||"Không xác minh được đơn");setGroup(d);setQuantity(d.remaining>0?1:0);if(!d.remaining)setMessage("Đơn đã check-in đủ");}else{setGroup(null);const res=await fetch("/api/staff/checkin",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({ticket:c.ticket,secret:c.secret,show,action:"inspect"})});const info=await res.json();if(!res.ok)throw Error(info.error||"Chưa đọc được vé");setMessage(fareLabel(info)+(info.used?" · Đã sử dụng":" · Chờ xác nhận"))}}
+  try{const c=parse(raw);if(c.kind==="group"){const d=await groupCall(c,"inspect");if(d.result!=="ready")throw Error(labels[d.result]||"Không xác minh được đơn");setGroup(d);setQuantity(d.remaining>0?1:0);if(autoAdmitSingle && d.total===1 && d.remaining===1)singleOrder=d;if(!d.remaining)setMessage("Đơn đã check-in đủ");}else{setGroup(null);const res=await fetch("/api/staff/checkin",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({ticket:c.ticket,secret:c.secret,show,action:"inspect"})});const info=await res.json();if(!res.ok)throw Error(info.error||"Chưa đọc được vé");setMessage(fareLabel(info)+(info.used?" · Đã sử dụng":" · Chờ xác nhận"))}}
   catch(e){setMessage(e instanceof Error?e.message:"Không đọc được QR")}finally{endBusy()}
+  if(singleOrder && rawRef.current===raw)await confirm(singleOrder);
  }
- captured.current=(s:string)=>{if(storageBlocked||rawRef.current||busyRef.current||request.current)return;setRaw(s);void read(s)};
+ captured.current=(raw:string)=>{
+  if(!show||storageBlocked||rawRef.current||busyRef.current||request.current)return;
+  setRaw(raw);
+  try{
+   if(parse(raw).kind==="seat"){void confirm();return}
+   void read(raw,true);
+  }catch(error){setMessage(error instanceof Error?error.message:"QR không hợp lệ")}
+ };
  useEffect(()=>{if(!camera)return;let alive=true,detecting=false,lastSeen="";let timer:ReturnType<typeof setInterval>|undefined;
  async function start(){try{const w=window as unknown as {BarcodeDetector?:new(o:{formats:string[]})=>Scanner};if(!w.BarcodeDetector)throw Error("Trình duyệt chưa hỗ trợ quét trực tiếp; dùng Chrome hoặc dán QR.");const detector=new w.BarcodeDetector({formats:["qr_code"]});const s=await navigator.mediaDevices.getUserMedia({video:{facingMode:"environment"},audio:false});if(!alive){s.getTracks().forEach(t=>t.stop());return}stream.current=s;if(video.current){video.current.srcObject=s;await video.current.play()}
  timer=setInterval(async()=>{if(detecting||!video.current||video.current.readyState<2)return;detecting=true;try{const f=await detector.detect(video.current);if(!alive)return;const raw=f[0]?.rawValue||"";if(!raw){lastSeen="";return}if(raw!==lastSeen&&!rawRef.current&&!busyRef.current&&!request.current){lastSeen=raw;captured.current(raw)}}catch{}finally{detecting=false}},300);
  }catch(e){if(alive){setMessage(e instanceof Error?e.message:"Không mở được camera");setCamera(false)}}}
  void start();return()=>{alive=false;if(timer)clearInterval(timer);stream.current?.getTracks().forEach(t=>t.stop());stream.current=null}},[camera]);
- async function confirm(){
+ async function confirm(singleOrder?:Group){
   if(storageBlocked||!show||!startBusy())return;
   setMessage("");
   try{
    const c=parse(rawRef.current);
    if(c.kind==="group"){
     if(!request.current){
-     if(!group)throw Error("Đọc QR nhóm trước khi xác nhận");
-     if(!Number.isSafeInteger(quantity)||quantity<1||quantity>group.remaining)throw Error("Số người không hợp lệ");
-     const pending:PendingGroup={id:crypto.randomUUID(),quantity,show,raw:rawRef.current};
+     const inspected=singleOrder??group;
+     const count=singleOrder?1:quantity;
+     if(!inspected)throw Error("Đọc QR nhóm trước khi xác nhận");
+     if(!Number.isSafeInteger(count)||count<1||count>inspected.remaining)throw Error("Số người không hợp lệ");
+     const pending:PendingGroup={id:crypto.randomUUID(),quantity:count,show,raw:rawRef.current};
      try{savePendingGroup(window.sessionStorage,pending)}catch{setStorageBlocked(true);throw Error("Không lưu được yêu cầu trên máy; chưa gửi check-in. Chuyển bàn hỗ trợ.")}
      request.current=pending;
     }
