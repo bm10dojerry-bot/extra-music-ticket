@@ -18,6 +18,7 @@ export async function POST(req:NextRequest){
  try{
   const order=await paidOrder(code);
   if(!order||!groupCheckinMatches(code,order.access_token,signature))return NextResponse.json({result:"invalid"},{status:404});
+  if(order.commission_lines?.some(line=>line.fareType==="child"))return NextResponse.json({error:"Đơn có vé trẻ em. Vui lòng quét mã riêng từng ghế."},{status:409});
   const result=await staffDb("rpc/extra_checkin_group",{method:"POST",body:JSON.stringify({
    p_code:code,p_access_token:order.access_token,p_show:show,p_quantity:inspect?null:quantity,
    p_request_id:inspect?null:requestId,p_staff:actor.display_name
