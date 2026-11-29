@@ -1,7 +1,7 @@
 "use client";
 import {useRef,useState,type FormEvent} from "react";
 
-type Result={code:string;show:string;detail:string;confirmed:boolean};
+type Result={code:string;show:string;detail:string;confirmed:boolean;url?:string};
 export default function TicketCheck(){
   const [mode,setMode]=useState<"normal"|"urgent"|null>(null);
   const [results,setResults]=useState<Result[]>([]);
@@ -23,7 +23,17 @@ export default function TicketCheck(){
       const body=await response.json();
       if(current!==generation.current)return;
       if(!response.ok)throw Error(body.error);
-      setResults(body.results);
+      const rows:Result[]=await Promise.all((body.results as Result[]).map(async row=>{
+        if(!row.confirmed)return row;
+        try{
+          const res=await fetch("/api/staff/ticket-link?code="+encodeURIComponent(row.code),{cache:"no-store"});
+          const link=await res.json();
+          if(res.ok&&link.code===row.code&&typeof link.url==="string"&&link.url.startsWith("https://iextra.net/ve?ticket="+row.code+"."))return {...row,url:link.url};
+        }catch{}
+        return {...row,detail:row.detail+" Chưa lấy được link vé, vui lòng kiểm tra lại."};
+      }));
+      if(current!==generation.current)return;
+      setResults(rows);
       if(!body.results.length)setMessage("Chưa tìm thấy đơn trong phạm vi phụ trách. Sale xác minh lại email nhận vé và mã đơn với khách.");
     }catch(error){if(current===generation.current)setMessage(error instanceof Error?error.message:"Tra cứu gián đoạn.");}
     finally{if(current===generation.current)setBusy(false);}
@@ -36,7 +46,7 @@ export default function TicketCheck(){
       {mode==="normal"&&<label>Tra theo <select name="field"><option value="code">Mã đơn</option><option value="buyer_phone">Số điện thoại</option><option value="buyer_email">Email</option></select></label>}{" "}
       <label>{mode==="urgent"?"Email đã dùng khi đặt vé":"Thông tin khách"} <input type={mode==="urgent"?"email":"text"} required maxLength={160} name="value"/></label>{" "}
       <button disabled={busy}>{busy?"Đang kiểm tra…":"Kiểm tra ngay"}</button>
-      <div aria-live="polite">{message}{results.map(row=><p key={row.code}><strong>{row.code} · {row.show}</strong> — {row.detail} {mode==="urgent"&&!row.confirmed&&"Sale trực tiếp xin mã giao dịch, số tiền và giờ chuyển để đối chiếu và phản hồi khách. Kiểm tra ghế trước khi xác nhận với khách."}</p>)}</div>
+      <div aria-live="polite">{message}{results.map(row=><p key={row.code}><strong>{row.code} · {row.show}</strong> — {row.detail} {row.url&&<><a href={row.url} target="_blank" rel="noreferrer">Mở vé</a> <input aria-label="Link vé gửi khách" readOnly value={row.url} onFocus={event=>event.currentTarget.select()}/></>} {mode==="urgent"&&!row.confirmed&&"Sale trực tiếp xin mã giao dịch, số tiền và giờ chuyển để đối chiếu và phản hồi khách. Kiểm tra ghế trước khi xác nhận với khách."}</p>)}</div>
     </form>}
   </section>;
 }
