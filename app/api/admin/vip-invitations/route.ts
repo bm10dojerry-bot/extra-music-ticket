@@ -15,7 +15,7 @@ export async function POST(req:NextRequest){
  if(!show||["ended","hidden"].includes(show.status))return NextResponse.json({error:"Show không tồn tại hoặc đã kết thúc."},{status:404});
  try{
   const counts=await staffDb("venue_seat_rows?venue_id=eq."+encodeURIComponent(show.venue)+"&select=row_code,seat_count") as {row_code:string;seat_count:number}[];
-  const valid=seatsFor(show.venue as VenueId,Object.fromEntries(counts.map(x=>[x.row_code,x.seat_count]))).some(s=>s.id===seatId);
+  const valid=seatsFor(show.venue as VenueId,Object.fromEntries(counts.map(x=>[x.row_code,x.seat_count])),show.id).some(s=>s.id===seatId);
   if(!valid)return NextResponse.json({error:"Ghế không tồn tại trong sơ đồ."},{status:400});
   const code="EX"+randomBytes(8).toString("hex").toUpperCase(),token=randomBytes(24).toString("hex");
   await staffDb("rpc/extra_create_vip_invitation",{method:"POST",body:JSON.stringify({p_code:code,p_token:token,p_show:showId,p_venue:show.venue,p_seat:seatId,p_name:name,p_phone:phone,p_email:email})});
