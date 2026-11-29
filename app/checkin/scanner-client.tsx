@@ -1,4 +1,5 @@
 "use client";
+import {usedTicketAudio} from "./used-ticket-audio";
 import {useEffect,useRef,useState} from "react";
 import {readPendingGroup,savePendingGroup,clearPendingGroup,type PendingGroup} from "../../lib/group-checkin-retry";
 type Stats={shows:{id:string;artist:string;date:string;venue:string}[];showId:string;total:number;checkedIn:number;remaining:number;updatedAt:string};
@@ -31,10 +32,34 @@ export default function CheckinPage({embedded=false}:{embedded?:boolean}){
   if(!embedded && show && !value && !busy && !uncertain && !storageBlocked) inputRef.current?.focus();
  },[embedded,show,value,busy,uncertain,storageBlocked]);
  const stageRef=useRef<HTMLDivElement>(null);
+ const [demo,setDemo]=useState(false),[sound,setSound]=useState(true);
+ const demoUsed=useRef(false),audio=useRef<AudioContext|null>(null),spoken=useRef<Promise<AudioBuffer>|null>(null);
+ useEffect(()=>{setDemo(new URLSearchParams(window.location.search).get("demo")==="1");return ()=>{void audio.current?.close()}},[]);
+ function prepareSound(){
+  try{
+   const ctx=audio.current??new AudioContext();
+   audio.current=ctx;void ctx.resume().catch(()=>{});
+   if(!spoken.current)spoken.current=ctx.decodeAudioData(Uint8Array.from(atob(usedTicketAudio),c=>c.charCodeAt(0)).buffer);
+   void spoken.current.catch(()=>{spoken.current=null});
+  }catch{/* Visual feedback is always available. */}
+ }
+ function signal(used:boolean){
+  const ctx=audio.current;
+  if(!sound||!ctx||ctx.state!=="running")return;
+  if(used){
+   navigator.vibrate?.([90,60,90]);
+   void spoken.current?.then(buffer=>{const voice=ctx.createBufferSource();voice.buffer=buffer;voice.connect(ctx.destination);voice.start()}).catch(()=>{});
+   return;
+  }
+  const tone=ctx.createOscillator(),gain=ctx.createGain(),now=ctx.currentTime;
+  tone.frequency.value=920;gain.gain.setValueAtTime(0.16,now);gain.gain.exponentialRampToValueAtTime(0.001,now+0.12);
+  tone.connect(gain);gain.connect(ctx.destination);tone.start(now);tone.stop(now+0.13);
+ }
  function toggleCamera(){
   if(!uncertain)clearScan();
   setMessage("");
   if(!camera){
+   if(sound)prepareSound();
    const stage=stageRef.current;
    if(stage?.requestFullscreen)void stage.requestFullscreen().catch(()=>{});
   }
@@ -80,12 +105,18 @@ export default function CheckinPage({embedded=false}:{embedded?:boolean}){
   if(!show){setMessage("Chọn show trước khi quét");return}
   if(!startBusy())return;
   setMessage("");
-  try{const c=parse(raw);if(c.kind==="group"){const d=await groupCall(c,"inspect");if(d.result!=="ready")throw Error(labels[d.result]||"Không xác minh được đơn");setGroup(d);setQuantity(d.remaining>0?1:0);if(autoAdmitSingle && d.total===1 && d.remaining===1)singleOrder=d;if(!d.remaining){setMessage("⚠️ Đơn đã check-in đủ");if(autoAdmitSingle)clearScan()}}else{setGroup(null);const res=await fetch("/api/staff/checkin",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({ticket:c.ticket,secret:c.secret,show,action:"inspect"})});const info=await res.json();if(!res.ok)throw Error(info.error||"Chưa đọc được vé");setMessage(fareLabel(info)+(info.used?" · Đã sử dụng":" · Chờ xác nhận"))}}
+  try{const c=parse(raw);if(c.kind==="group"){const d=await groupCall(c,"inspect");if(d.result==="already_used")signal(true);if(d.result!=="ready")throw Error(labels[d.result]||"Không xác minh được đơn");setGroup(d);setQuantity(d.remaining>0?1:0);if(autoAdmitSingle && d.total===1 && d.remaining===1)singleOrder=d;if(!d.remaining){signal(true);setMessage("⚠️ Đơn đã check-in đủ");if(autoAdmitSingle)clearScan()}}else{setGroup(null);const res=await fetch("/api/staff/checkin",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({ticket:c.ticket,secret:c.secret,show,action:"inspect"})});const info=await res.json();if(!res.ok)throw Error(info.error||"Chưa đọc được vé");setMessage(fareLabel(info)+(info.used?" · Đã sử dụng":" · Chờ xác nhận"))}}
   catch(e){if(autoAdmitSingle)clearScan();setMessage(e instanceof Error?e.message:"Không đọc được QR")}finally{endBusy()}
   if(singleOrder && rawRef.current===raw)await confirm(singleOrder);
  }
  captured.current=(raw:string)=>{
-  if(!show||storageBlocked||rawRef.current||busyRef.current||request.current)return;
+  if((!show&&!demo)||storageBlocked||rawRef.current||busyRef.current||request.current)return;
+  if(demo){
+   if(raw!=="EXTRA-DEMO-FRESH-01" && raw!=="EXTRA-DEMO-USED-01"){setMessage("Chế độ thử · chỉ nhận vé mẫu");return}
+   const used=raw==="EXTRA-DEMO-USED-01"||demoUsed.current;
+   if(raw==="EXTRA-DEMO-FRESH-01")demoUsed.current=true;
+   setMessage(used?"THỬ · Vé đã qua sử dụng":"THỬ · Đã check-in");signal(used);return;
+  }
   setRaw(raw);
   try{
    if(parse(raw).kind==="seat"){void confirm(undefined,true);return}
@@ -130,16 +161,18 @@ export default function CheckinPage({embedded=false}:{embedded?:boolean}){
     // Do not discard the ID until a definitive response and successful local removal.
     clearPendingGroup(window.sessionStorage,pending.id);
     request.current=null;setUncertain(false);
-    if(d.result==="checked_in"){setMessage("✅ "+d.admitted+" người đã vào · "+d.remaining+" lượt còn lại");clearScan();void refresh();return}
+    if(d.result==="checked_in"){signal(false);setMessage("✅ "+d.admitted+" người đã vào · "+d.remaining+" lượt còn lại");clearScan();void refresh();return}
     if(typeof d.remaining==="number"){setGroup(d);setQuantity(d.remaining>0?1:0)}else{setGroup(null)}
+    if(d.result==="already_used")signal(true);
     throw Error(labels[d.result]||"Không thể check-in nhóm");
    }
    const r=await fetch("/api/staff/checkin",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({ticket:c.ticket,secret:c.secret,show})});
    const d=await r.json();if(d.result!=="checked_in"){
+    if(d.result==="already_used")signal(true);
     if(cameraSeat && r.status>=400 && r.status<500)clearScan();
     throw Error(d.result==="already_used"?"⚠️ Vé đã check-in trước đó":d.error||labels[d.result]||"Vé không hợp lệ");
    }
-   setMessage(fareLabel(d)+" · Đã check-in");clearScan();void refresh();
+   signal(false);setMessage(fareLabel(d)+" · Đã check-in");clearScan();void refresh();
   }catch(e){if(request.current)setUncertain(true);setMessage(e instanceof Error?e.message:"Chưa nhận được kết quả check-in")}finally{endBusy()}
  }
  return <main style={{minHeight:embedded?"auto":"100vh",background:embedded?"transparent":"#0e1015",color:"white",fontFamily:"Arial,sans-serif",padding:embedded?0:20}}><div style={{maxWidth:embedded?"100%":560,margin:embedded?0:"auto"}}>
@@ -154,7 +187,7 @@ export default function CheckinPage({embedded=false}:{embedded?:boolean}){
 .camera-stage>button:first-of-type{position:absolute;top:max(12px,env(safe-area-inset-top));right:12px}
 .camera-stage>h2,.camera-stage>section,.camera-stage>p[role=alert]{position:absolute;bottom:max(16px,env(safe-area-inset-bottom));left:4%;right:4%;max-height:65%;overflow:auto;background:#20232a!important;border-radius:12px;color:white;text-align:center}
 .camera-stage>section:has(~h2){bottom:22%}
-`}</style><button disabled={!show||storageBlocked} style={button} onClick={toggleCamera}>{camera?"Tắt camera":"Mở camera liên tục"}</button>{camera&&<video ref={video} playsInline muted style={{width:"100%",marginTop:12,borderRadius:12}}/>}
+`}</style><button disabled={(!show&&!demo)||storageBlocked} style={button} onClick={toggleCamera}>{camera?"Tắt camera":"Mở camera liên tục"}</button>{!camera&&<button style={button} aria-pressed={sound} onClick={()=>{if(!sound)prepareSound();setSound(!sound)}}>{sound?"Âm và rung: bật":"Âm và rung: tắt"}</button>}{demo&&<strong> CHẾ ĐỘ THỬ</strong>}{camera&&<video ref={video} playsInline muted style={{width:"100%",marginTop:12,borderRadius:12}}/>}
  {!camera&&<><p>Quét QR cả đơn hoặc QR từng ghế. Camera không tự tắt sau mỗi lượt.</p>
  <textarea ref={inputRef} aria-label="Quét vé USB hoặc dán đường dẫn QR" onKeyDown={event=>{
   if(event.key!=="Enter" || event.shiftKey || event.nativeEvent.isComposing)return;
