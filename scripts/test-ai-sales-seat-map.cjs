@@ -57,12 +57,13 @@ test("one red dot, four mixed-color dots and broad circle require the right resp
   assert.ok(marks,"registered image");
   return renderer.resolveSeatMapMarks(marks,venue,seats,showId);
  };
- const dot=(id,color)=>{const c=cell(id);return '<circle cx="'+c.x+'" cy="'+c.y+'" r="14" fill="'+color+'"/>';};
+ const dot=(id,color)=>{const c=cell(id);return '<circle cx="'+c.x+'" cy="'+c.y+'" r="8" fill="'+color+'"/>';};
  assert.deepEqual(await decode(dot("C10","#ff0000")),{ids:["C10"],needsSelection:false});
+ const oversized=dot("C10","#ff0000").replace('r="8"','r="14"');assert.deepEqual(await decode(oversized),{ids:["C10"],needsSelection:true},"A broad dot on a dense row must require clarification");
  const ids=["A05","C10","C30","G40"];
  assert.deepEqual(await decode(ids.map((id,i)=>dot(id,["#ff0000","#0044ff","#00bb00","#ff0000"][i])).join("")),{ids,needsSelection:false});
  const a=cell("C10"),b=cell("C12"),cx=(a.x+b.x)/2,cy=(a.y+b.y)/2;
- const circle='<ellipse cx="'+cx+'" cy="'+cy+'" rx="60" ry="'+((b.y-a.y)/2+24)+'" fill="none" stroke="#0044ff" stroke-width="10"/>';
+ const circle='<ellipse cx="'+cx+'" cy="'+cy+'" rx="60" ry="'+((b.y-a.y)/2+g.h*.42)+'" fill="none" stroke="#0044ff" stroke-width="10"/>';
  assert.deepEqual(await decode(circle),{ids:["C10","C11","C12"],needsSelection:true});
  assert.equal(await decode(""),null,"unmarked map must not select seats");
  const helpers=load("lib/ai-sales-24.ts",{"server-only":{},"./messenger-sale-memory":{},"./ai-sales-checkout":{},"./poster-offers":{},"./seat-map-image":renderer});
