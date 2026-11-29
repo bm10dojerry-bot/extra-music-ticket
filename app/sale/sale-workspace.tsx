@@ -38,6 +38,7 @@ function MenuIcon({tab}:{tab:Tab}){
 
 export default function SaleWorkspace({name}:{name:string}){
  useLiveSalePresence();
+ const [customerTab,setCustomerTab]=useState<"paid"|"normal"|"urgent">("paid");
  const [activeTab,setActiveTab]=useState<Tab>("home");
  const [visited,setVisited]=useState<Record<Tab,boolean>>({home:true,tickets:false,commission:false,customers:false});
  const [loading,setLoading]=useState<Record<LoadPart,boolean>>({customers:true,report:true,shows:true});
@@ -154,11 +155,13 @@ export default function SaleWorkspace({name}:{name:string}){
     {visited.tickets?<section key="tickets" id="sale-panel-tickets" className={styles.view} hidden={activeTab!=="tickets"} aria-labelledby="sale-nav-tickets"><SeatBooking shows={shows} active={activeTab==="tickets"} onPaid={refresh}/></section>:null}
     {visited.commission?<section key="commission" id="sale-panel-commission" className={styles.view} hidden={activeTab!=="commission"} aria-labelledby="sale-nav-commission"><CommissionSummary report={report} ownOnly refreshing={loading.report} onRefresh={refresh}/></section>:null}
     {visited.customers?<section key="customers" id="sale-panel-customers" className={styles.view} hidden={activeTab!=="customers"} aria-labelledby="sale-nav-customers">
-     {activeTab==="customers"&&<TicketCheck/>}
      <div className={styles.customerTools}><label htmlFor="sale-customer-search">Tìm khách hàng<input id="sale-customer-search" type="search" value={customerSearch} onChange={event=>setCustomerSearch(event.target.value)} placeholder="Tên, số điện thoại, email hoặc mã đơn…"/></label><div><span><strong>{customersReady?paidCustomersList.length:"—"}</strong> đơn đã thanh toán</span><span><strong>{customersReady?leads.length:"—"}</strong> yêu cầu chăm sóc</span></div></div>
      <section className={styles.card} aria-labelledby="sale-paid-customers">
       <div className={styles.cardHeader}><div><h2 id="sale-paid-customers">Khách đã mua vé</h2><p>Thông tin thanh toán và vé điện tử của khách hàng bạn phụ trách.</p></div>{customersReady?<span className={styles.count}>{paidCustomers.length} / {paidCustomersList.length} đơn</span>:null}</div>
-      {paidCustomers.length?<div className={styles.tableWrap} tabIndex={0} role="region" aria-label="Khách đã thanh toán và thao tác lấy vé"><table className={styles.customersTable}><thead><tr><th scope="col">Khách hàng</th><th scope="col">Show / ghế</th><th scope="col">Thanh toán</th><th scope="col">Vé điện tử</th></tr></thead><tbody>{paidCustomers.map(order=><tr key={order.code}>
+      <div role="group" aria-label="Tra cứu khách và vé" style={{display:"flex",flexWrap:"wrap",gap:8,margin:"12px 0"}}>
+       {([["paid","Khách đã mua vé"],["normal","Kiểm tra vé"],["urgent","Check khẩn cấp"]] as const).map(([id,label])=><button type="button" key={id} aria-pressed={customerTab===id} className={customerTab===id?styles.primary:styles.secondary} onClick={()=>setCustomerTab(id)}>{label}</button>)}
+      </div>
+      {customerTab!=="paid"?<TicketCheck key={customerTab} selectedMode={customerTab}/>:paidCustomers.length?<div className={styles.tableWrap} tabIndex={0} role="region" aria-label="Khách đã thanh toán và thao tác lấy vé"><table className={styles.customersTable}><thead><tr><th scope="col">Khách hàng</th><th scope="col">Show / ghế</th><th scope="col">Thanh toán</th><th scope="col">Vé điện tử</th></tr></thead><tbody>{paidCustomers.map(order=><tr key={order.code}>
        <th scope="row"><strong>{order.buyer_name}</strong><span>{order.buyer_phone||"—"}</span><small className={styles.email}>{order.buyer_email||"Chưa có email"}</small>{order.email_status&&emailStatuses[order.email_status]?<small className={styles.emailStatus}>{emailStatuses[order.email_status]}</small>:null}</th>
        <td><strong>{showNames.get(order.show_id)||order.show_id}</strong><small className={styles.seats}>Ghế {(order.seats||[]).join(", ")||"—"}</small></td>
        <td><strong className={styles.amount}>{money(order.amount_vnd)}</strong><span className={styles.paidBadge}>Đã thanh toán</span><small>{dateTime(order.paid_at)}</small></td>
