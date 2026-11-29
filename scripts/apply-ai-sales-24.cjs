@@ -8,11 +8,12 @@ let w=read(worker);
 w=replace(w,'async function handleInbound(job:AiJob,chat:AiChat){', [
 'async function handoffToSale(job:AiJob,summary:string,reason:string,orderCode:string|null=null){',
 '  const result=await aiRpc("handoff",{p_job_id:job.id,p_lease_token:job.lease_token,p_summary:summary.slice(0,1200),p_reason:reason.slice(0,1000),p_order_code:orderCode});',
+'  if(result.outcome==="updated"&&result.mode==="auto"&&result.takeover_blocked===true){console.info("[ai-sales] attention retained in auto mode");return;}',
 '  if(result.outcome!=="updated"||result.mode!=="manual")throw new JobStopped("Handoff no longer current");',
 '}',
 'async function handleInbound(job:AiJob,chat:AiChat){'
 ].join("\n"));
-w=replace(w,'import "server-only";','import "server-only";\nimport {asksForStaff,unableToAnswer,seatCodes,simpleSeatQuestion,exactSeatDetails,verifiedMarkedSeatDetails,formatMarkedSeats,formatExactSeats,HANDOFF_REPLY} from "./ai-sales-24";');
+w=replace(w,'import "server-only";','import "server-only";\nimport {asksForStaff,unableToAnswer,seatCodes,simpleSeatQuestion,exactSeatDetails,verifiedMarkedSeatDetails,formatMarkedSeats,formatExactSeats,HANDOFF_REPLY,autoClarification} from "./ai-sales-24";');
 w=replace(w,'  const recognition=await recognizeInquiry(',[
 '  if(asksForStaff(latest.body)){',
 '    try{await sendAiSalesMessage(job,chat,{purpose:"reply",body:HANDOFF_REPLY});}',
@@ -27,7 +28,9 @@ w=replace(w,'  if(recognition.reply){',[
 '  const reading24=recognition.reading;',
 '  const exactCodes=reading24?.kind==="seat_map"?[]:seatCodes(latest.body);',
 '  if(isNewImage&&(!reading24||reading24.kind==="unreadable"||reading24.kind==="error"||reading24.kind==="other")){',
-'    await handoffToSale(job,"AI chưa đọc được nội dung khách gửi; Sale kiểm tra ảnh gốc.","Nội dung ảnh chưa xác định được.");return;',
+'    const clarify=autoClarification(latest.body,"image",Boolean(currentOrder||state?.current_order_code||latestQuote));',
+'    if(clarify&&!history.find(m=>m.sender==="staff")?.body.includes(clarify)){await guard(job);await sendAiSalesMessage(job,chat,{purpose:"reply",body:clarify});await setState(job,"in_progress","AI đã hỏi rõ nội dung ảnh; chờ khách bổ sung.",null);return;}',
+'    await handoffToSale(job,"AI chưa đọc được nội dung khách gửi; cần kiểm tra ảnh gốc.","Nội dung ảnh chưa xác định được.");return;',
 '  }',
 '  if((reading24?.kind==="seat_map"&&isNewImage)||simpleSeatQuestion(latest.body)){',
 '    const catalog=await listAiSalesShows().catch(()=>[]);',
@@ -50,7 +53,11 @@ w=replace(w,'  if(recognition.reply){',[
 '      if(details&&details.rows.every(s=>s.status!=="not_found")){await sendInbound({purpose:"reply",body:formatExactSeats(details)});return;}',
 '      await handoffToSale(job,"Sale kiểm tra mã ghế trên ảnh hoặc tin nhắn.","Mã ghế chưa đối chiếu được với sơ đồ bán vé.");return;',
 '    }',
-'    if(isNewImage){try{await sendAiSalesMessage(job,chat,{purpose:"reply",body:"Dạ, em chưa xác định chắc chắn vị trí ghế mình đánh dấu. Mình gửi lại ảnh rõ hơn hoặc cho em mã ghế nhé. Em chưa giữ ghế nào."});}finally{await handoffToSale(job,"Sale kiểm tra vị trí khách đánh dấu trên sơ đồ.","Chưa đối chiếu được mã sơ đồ hoặc dấu đánh ghế.");}return;}',
+'    if(isNewImage){',
+'      const clarify=autoClarification(latest.body,"seat",Boolean(currentOrder||state?.current_order_code||latestQuote));',
+'      if(clarify&&!history.find(m=>m.sender==="staff")?.body.includes(clarify)){await guard(job);await sendAiSalesMessage(job,chat,{purpose:"reply",body:clarify});await setState(job,"in_progress","AI đã yêu cầu mã ghế và show; chờ khách bổ sung.",null);return;}',
+'      await handoffToSale(job,"Cần kiểm tra vị trí khách đánh dấu trên sơ đồ.","Chưa đối chiếu được mã sơ đồ hoặc dấu đánh ghế.");return;',
+'    }',
 '  }',
 '  if(recognition.reply){'
 ].join("\n"));
@@ -58,13 +65,17 @@ w=replace(w,'    const withNote=serviceNote && action.purpose==="reply" && !medi
 '    if(action.purpose==="reply"&&!media&&unableToAnswer(action.body))return handoffToSale(job,"Sale tiếp quản câu hỏi chưa trả lời được.","AI không đủ dữ liệu hoặc không thể xử lý yêu cầu.").then(()=>{throw new JobStopped("Handoff to Sale");});',
 '    const withNote=serviceNote && action.purpose==="reply" && !media ?'
 ].join("\n"));
-w=replace(w,'const instructions='+String.fromCharCode(96),'const instructions='+String.fromCharCode(96)+'AI SALE 2.4: Khi câu hỏi không hiểu, ngoài phạm vi hoặc thiếu căn cứ để trả lời chính xác, gọi request_support ngay và dừng. Không tự nói lời xin lỗi, không hỏi lại vòng vo, không nhắc tiếp. Nếu khách chỉ thiếu một thông tin đặt vé rõ ràng (show, số vé, mã ghế hoặc thông tin nhận vé), được hỏi đúng thông tin thiếu một lần. Khi khách yêu cầu nhân viên/CSKH/ban quản lý thì dùng request_support. Với mã ghế cụ thể phải tra exact_seats; không suy đoán từ hạng vé hoặc ảnh. Giá, tồn ghế và thanh toán phải theo máy chủ. Không lặp lại nội dung vừa gửi hoặc tự chốt khi khách chỉ hỏi. Khi khách trả lời chọn một phần hoặc lấy tất cả ghế trong vùng đánh dấu, chỉ dùng danh sách mã ghế đã được kiểm chứng ở phản hồi gần nhất của trợ lý trong đúng show. Kiểm tra lại tình trạng từng mã ghế, không thay ghế hoặc thêm ghế ngoài ý khách. Nếu danh sách hoặc show không còn rõ, hỏi lại một câu cụ thể. Nếu khách hỏi giá hay tình trạng ghế thì trả lời đúng câu hỏi, không tự coi là đồng ý đặt. Khi khách đã chọn ghế, chỉ hỏi thông tin đặt vé còn thiếu và thực hiện quy trình xác nhận hiện có. \n');
+w=replace(w,'const instructions='+String.fromCharCode(96),'const instructions='+String.fromCharCode(96)+'AI SALE 2.4: Nếu thiếu căn cứ cho câu hỏi tư vấn vé thông thường, hỏi đúng một thông tin còn thiếu, không chuyển Sale chỉ vì câu hỏi chưa rõ. Khi khách yêu cầu nhân viên, khiếu nại, đối soát hoặc trường hợp ngoài thẩm quyền thực sự thì gọi request_support và dừng. Không suy đoán, không hỏi lặp vòng vo, không nhắc tiếp khi cần kiểm tra nhạy cảm. Nếu khách chỉ thiếu một thông tin đặt vé rõ ràng (show, số vé, mã ghế hoặc thông tin nhận vé), được hỏi đúng thông tin thiếu một lần. Khi khách yêu cầu nhân viên/CSKH/ban quản lý thì dùng request_support. Với mã ghế cụ thể phải tra exact_seats; không suy đoán từ hạng vé hoặc ảnh. Giá, tồn ghế và thanh toán phải theo máy chủ. Không lặp lại nội dung vừa gửi hoặc tự chốt khi khách chỉ hỏi. Khi khách trả lời chọn một phần hoặc lấy tất cả ghế trong vùng đánh dấu, chỉ dùng danh sách mã ghế đã được kiểm chứng ở phản hồi gần nhất của trợ lý trong đúng show. Kiểm tra lại tình trạng từng mã ghế, không thay ghế hoặc thêm ghế ngoài ý khách. Nếu danh sách hoặc show không còn rõ, hỏi lại một câu cụ thể. Nếu khách hỏi giá hay tình trạng ghế thì trả lời đúng câu hỏi, không tự coi là đồng ý đặt. Khi khách đã chọn ghế, chỉ hỏi thông tin đặt vé còn thiếu và thực hiện quy trình xác nhận hiện có. \n');
 w=replace(w,'      request_support:tool({description:',[
 '      exact_seats:tool({description:"Kiểm tra đúng mã ghế khách nói trên sơ đồ thật, trả hạng vé, giá và trạng thái theo show. Không giữ ghế.",inputSchema:z.object({showId:z.string().max(100),seats:z.array(z.string().regex(/^[A-O][0-9]{2}$/)).min(1).max(20)}),execute:({showId,seats})=>safeTool(()=>exactSeatDetails(showId,seats))}),',
 '      request_support:tool({description:'
 ].join("\n"));
 w=replace(w,'  if(!action){\n    const text=result.text.trim();if(!safeAiConversationText(text))throw Error("Model response needs factual review");',[
-'  if(needsSupport){await handoffToSale(job,"Sale tiếp quản yêu cầu ngoài khả năng AI.","AI yêu cầu nhân viên xử lý.",currentOrder?.code||null);return;}',
+'  if(needsSupport){',
+'    const clarify=autoClarification(latest.body,"support",Boolean(currentOrder||state?.current_order_code||latestQuote));',
+'    if(clarify&&!history.find(m=>m.sender==="staff")?.body.includes(clarify)){await guard(job);await sendAiSalesMessage(job,chat,{purpose:"reply",body:clarify});await setState(job,"in_progress","AI tiếp tục tư vấn; chờ thông tin còn thiếu.",null);return;}',
+'    await handoffToSale(job,"Cần kiểm tra yêu cầu ngoài khả năng AI.","AI yêu cầu nhân viên xử lý.",currentOrder?.code||null);return;',
+'  }',
 '  if(!action){',
 '    const text=result.text.trim();if(!safeAiConversationText(text)||unableToAnswer(text)){await handoffToSale(job,"Sale tiếp quản câu hỏi chưa trả lời được.","AI chưa thể trả lời chính xác.",currentOrder?.code||null);return;}'
 ].join("\n"));
@@ -118,6 +129,17 @@ assert.equal(policy.simpleSeatQuestion("C01 C02 còn trống không"),true);
 assert.equal(policy.simpleSeatQuestion("Chốt C01 C02"),false);
 assert.equal(policy.unableToAnswer("Em chưa đọc rõ nội dung ảnh"),true);
 assert.equal(policy.unableToAnswer("Ghế C01 đang trống"),false);
+assert.ok(policy.autoClarification("[Khách gửi ảnh; chưa đọc nội dung ảnh.]","image",false));
+assert.ok(policy.autoClarification("Ghế C01","seat",false));
+assert.ok(policy.autoClarification("Giá vé show nào","support",false));
+assert.equal(policy.autoClarification("Gặp nhân viên","support",false),null);
+assert.equal(policy.autoClarification("Đã chuyển khoản","image",false),null);
+assert.equal(policy.autoClarification("Dừng gửi ảnh","image",false),null);
+assert.equal(policy.autoClarification("Vé đã mua","support",false),null);
+assert.equal(policy.autoClarification("Giá vé show nào","support",true),null);
+assert.equal(policy.autoClarification("Nội dung không xác định","support",false),null);
+assert.ok(w.includes('result.takeover_blocked===true'));
+assert.ok(w.includes('await guard(job);await sendAiSalesMessage(job,chat,{purpose:"reply",body:clarify})'));
 for(const venue of ["ccc","laocai"]){const seats=v.seatsFor(venue),svg=maps.renderSeatMapSvg(venue,{}, {seats,taken:new Set([seats[0].id]),title:"<test>",checkedAt:"test"});for(const seat of seats)assert.ok(svg.includes('data-seat="'+seat.id+'"'),venue+" "+seat.id);assert.ok(svg.includes("#737984"));assert.ok(svg.includes("&lt;test&gt;"));}
 console.log("[AI SALE 2.4] Handoff, exact seat codes, two real layout maps and safety checks passed.");
 

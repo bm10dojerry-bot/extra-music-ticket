@@ -15,6 +15,15 @@ export function unableToAnswer(body:string){
  return /\b(?:em|ben em|he thong) (?:chua|khong|tam chua|hien chua) (?:the )?(?:hieu|doc (?:duoc |ro )?(?:noi dung|anh|tin nhan)|biet cach tra loi|co du (?:du lieu|thong tin)|kiem tra duoc|tai duoc|xac minh duoc)\b/.test(s)
  || /\b(?:ngoai tham quyen|ngoai pham vi ho tro|can nguoi phu trach kiem tra|can nho bo phan phu trach kiem tra|chua hoan tat lap don)\b/.test(s);
 }
+// A clarification is a normal AI reply, never a financial or seat operation.
+export function autoClarification(body:string,kind:"image"|"seat"|"support",hasOrderOrQuote:boolean):string|null{
+ const s=norm(body);
+ if(hasOrderOrQuote||asksForStaff(body)||/\b(?:thanh toan|chuyen khoan|doi soat|hoan tien|tra tien|nhan tien|khieu nai|huy don|doi ve|doi ghe|ma don|ma ve|da mua|da dat|da chuyen|mat tien|khong nhan duoc ve|khong mua nua|khong di nua|khong can nua|khong can tu van|dung nhan|dung gui|ngung nhan|thoi khong|khong muon|dat luon|chot luon|xac nhan|giu ghe)\b/.test(s))return null;
+ if(kind==="image")return "Dạ, em đã nhận ảnh. Mình gửi ảnh rõ hơn hoặc nhắn giúp em phần cần kiểm tra (show, giá vé hay mã ghế) nhé. Nếu là ảnh chuyển khoản, mình cho em mã đơn để đối chiếu trên hệ thống ạ.";
+ if(kind==="seat")return "Dạ, mình cho em tên đêm nhạc và mã ghế muốn kiểm tra nhé. Em chưa giữ ghế nào.";
+ if(/\b(?:gia|ve|ghe|show|dem nhac|ca si|lich|gio|dia diem|san khau)\b/.test(s))return "Dạ, mình cho em biết đêm nhạc hoặc phần thông tin cần kiểm tra thêm nhé. Em sẽ tra lại thông tin của show để tư vấn chính xác.";
+ return null;
+}
 export function seatCodes(body:string){
  const out:string[]=[];
  for(const m of body.toUpperCase().matchAll(/(?:^|[^A-Z0-9])([A-O])([0-9]{1,2})(?![A-Z0-9])/g)){
