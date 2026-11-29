@@ -36,6 +36,7 @@ export default function CheckinPage({embedded=false}:{embedded?:boolean}){
  },[embedded,show,value,busy,uncertain,storageBlocked]);
  const stageRef=useRef<HTMLDivElement>(null);
  const [demo,setDemo]=useState(false);
+ const [scanSequence,setScanSequence]=useState(0);
  const demoUsed=useRef(false),audio=useRef<AudioContext|null>(null),spoken=useRef<Promise<AudioBuffer>|null>(null);
  useEffect(()=>{setDemo(new URLSearchParams(window.location.search).get("demo")==="1");return ()=>{void audio.current?.close()}},[]);
  function prepareSound(){
@@ -47,6 +48,7 @@ export default function CheckinPage({embedded=false}:{embedded?:boolean}){
   }catch{/* Visual feedback is always available. */}
  }
  function signal(used:boolean){
+  setScanSequence(n=>n+1);
   const ctx=audio.current;
   if(!ctx||ctx.state!=="running")return;
   if(used){
@@ -178,8 +180,14 @@ export default function CheckinPage({embedded=false}:{embedded?:boolean}){
    signal(false);setMessage(fareLabel(d)+" · Đã check-in");clearScan();void refresh();
   }catch(e){if(request.current)setUncertain(true);setMessage(e instanceof Error?e.message:"Chưa nhận được kết quả check-in")}finally{endBusy()}
  }
+
  const duplicate=/đã qua sử dụng|đã check-in trước đó|đã check-in đủ|đã sử dụng/i.test(message);
  const admitted=!duplicate && (/· Đã check-in$/.test(message)||message.startsWith("✅ "));
+ useEffect(()=>{
+  if(!camera||(!duplicate&&!admitted)||uncertain)return;
+  const timer=window.setTimeout(()=>setMessage(""),2000);
+  return ()=>window.clearTimeout(timer);
+ },[camera,message,duplicate,admitted,scanSequence,uncertain]);
  return <main style={{minHeight:embedded?"auto":"100vh",background:embedded?"transparent":"#0e1015",color:"white",fontFamily:"Arial,sans-serif",padding:embedded?0:20}}><div style={{maxWidth:embedded?"100%":560,margin:embedded?0:"auto"}}>
  {!embedded&&<><div style={{display:"flex",justifyContent:"space-between",alignItems:"center"}}><a href="https://iextra.net" style={{color:"#f87171"}}>+1 EXTRA MUSIC</a><div style={{display:"flex",gap:10,alignItems:"center"}}><a href="/reset-password?from=checkin" style={{color:"#ffb1b6"}}>Đổi mật khẩu</a><form action="/api/staff/logout" method="post"><button type="submit">Đăng xuất</button></form></div></div><h1>Check-in nhanh</h1></>}
  {embedded&&<h2>Báo cáo check-in theo chương trình</h2>}
@@ -207,8 +215,8 @@ export default function CheckinPage({embedded=false}:{embedded?:boolean}){
  {uncertain&&!group&&value&&<button style={{...button,width:"100%",marginTop:12,background:"#18783b"}} disabled={busy||storageBlocked||!show} onClick={()=>void confirm()}>Thử lại yêu cầu {quantity} người trước đó</button>}
  {!camera&&!uncertain&&!group&&value&&<button style={{...button,marginTop:12}} disabled={busy||storageBlocked||!show} onClick={()=>void confirm()}>Xác nhận vé riêng / tiếp tục</button>}
  {uncertain&&<p role="alert">Kết quả chưa rõ. Giữ nguyên số người và thử lại cùng yêu cầu để tránh đếm hai lần.</p>}
- {message&&<div className={camera?"gate-feedback":undefined} role={duplicate?"alert":"status"} style={{background:camera?"transparent":duplicate?"#991b1b":admitted?"#14532d":"#493406",color:camera?(duplicate?"#ff5b62":admitted?"#61ff91":"white"):"white",padding:camera?0:16,borderRadius:camera?0:12,textAlign:"center"}}>
- <strong style={{display:"block",fontSize:"clamp(16px,5vw,38px)",textShadow:camera?"0 1px 2px #222":undefined,lineHeight:1.15}}>{duplicate?"VÉ ĐÃ QUA SỬ DỤNG":admitted?"ĐÃ CHECK-IN":message}</strong>
+ {message&&<div className={camera?"gate-feedback":undefined} role={duplicate?"alert":"status"} style={{background:camera?"transparent":duplicate?"#991b1b":admitted?"#14532d":"#493406",color:camera?(duplicate?"#000":admitted?"#61ff91":"white"):"white",padding:camera?0:16,borderRadius:camera?0:12,textAlign:"center"}}>
+ <strong style={{display:"block",fontSize:"clamp(16px,5vw,38px)",textShadow:camera?(duplicate?"0 0 2px white, 0 0 4px white":"0 1px 2px #222"):undefined,lineHeight:1.15}}>{duplicate?"VÉ ĐÃ QUA SỬ DỤNG":admitted?"ĐÃ CHECK-IN":message}</strong>
  {!camera&&(duplicate||admitted)&&<div style={{marginTop:5,fontSize:18}}>{duplicate?"Dừng lại · Không cộng thêm lượt":message}</div>}
  </div>}</div>}
  {embedded&&<p>Quét vé thực tế trên trang check-in dành riêng cho nhân viên tại cổng.</p>}
