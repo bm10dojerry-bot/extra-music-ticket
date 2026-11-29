@@ -28,7 +28,10 @@ export async function POST(req:NextRequest){
  const layoutRows=await staffDb("venue_seat_rows?venue_id=eq."+encodeURIComponent(show.venue)+"&select=row_code,seat_count") as {row_code:string;seat_count:number}[];
  const counts=Object.fromEntries(layoutRows.map(r=>[r.row_code,r.seat_count]));
  const valid=new Map(seatsFor(show.venue as VenueId,counts,show.id).map(s=>[s.id,s.zone]));
- let amount=0;for(const id of seats as string[]){const zone=valid.get(id),price=zone?show.prices[zone as "A"|"B"|"C"|"D"]:null;if(!zone||!Number.isSafeInteger(price)||!price||price<=0)return NextResponse.json({error:"Ghế hoặc giá vé không hợp lệ."},{status:400});amount+=seatFare(price,childSeats.includes(id))}
+ const central=body?.offer==="minh-vuong-gift";
+ if(central && seats.length > 5) return NextResponse.json({error:"Mỗi đơn ưu đãi được chọn tối đa 5 ghế."},{status:400});
+ if(central&&(show.id!=="minh-vuong-0512"||promotion!=="none"||childSeats.length||seats.some((id:string)=>!/^([GH])(1[6-9]|[2-5][0-9]|6[0-5])$/.test(id)||valid.get(id)!=="D")))return NextResponse.json({error:"Ưu đãi chỉ áp dụng cho ghế trung tâm G16–G65 và H16–H65."},{status:400});
+ let amount=0;for(const id of seats as string[]){const zone=valid.get(id),price=zone?show.prices[zone as "A"|"B"|"C"|"D"]:null;if(!zone||!Number.isSafeInteger(price)||!price||price<=0)return NextResponse.json({error:"Ghế hoặc giá vé không hợp lệ."},{status:400});amount+=central?99000:seatFare(price,childSeats.includes(id))}
  if(promotion==="couple5")amount=Math.round(amount*95/100);
  if(giftSeats.length){
   const rank:Record<string,number>={A:0,B:1,C:2,D:3};
@@ -38,8 +41,8 @@ export async function POST(req:NextRequest){
  const allSeats=[...seats,...giftSeats];
  const code="EX"+randomBytes(8).toString("hex").toUpperCase(),token=randomBytes(24).toString("hex");
  try{
- const commissionLines=allocateSaleCommissionLines((seats as string[]).map(seat=>({seat,price:seatFare(show.prices[valid.get(seat)! as "A"|"B"|"C"|"D"]!,childSeats.includes(seat))})),giftSeats as string[],amount);
- const rows=await staffDb("rpc/extra_reserve_order_with_commission",{method:"POST",body:JSON.stringify({p_code:code,p_token:token,p_show:show.id,p_venue:show.venue,p_seats:allSeats,p_amount:amount,p_name:name,p_phone:phone,p_email:email,p_commission_lines:commissionLines})}) as {order_code:string;expires_at:string}[];
+ const commissionLines=allocateSaleCommissionLines((seats as string[]).map(seat=>({seat,price:central?99000:seatFare(show.prices[valid.get(seat)! as "A"|"B"|"C"|"D"]!,childSeats.includes(seat))})),giftSeats as string[],amount);
+ const rows=await staffDb("rpc/extra_reserve_order_with_commission",{method:"POST",body:JSON.stringify({p_code:code,p_token:token,p_show:show.id,p_venue:show.venue,p_seats:allSeats,p_amount:amount,p_name:name,p_phone:phone,p_email:email,p_commission_lines:commissionLines.map(line=>({...line,promotional:central||promotion!=="none",fareType:childSeats.includes(line.seat)?"child":"adult"}))})}) as {order_code:string;expires_at:string}[];
  if(!rows?.length)throw Error("Reservation failed");
  // Attribution is optional and must never prevent a successful seat reservation.
  if(body?.adsConsent===true&&body?.landingShowId===show.id){

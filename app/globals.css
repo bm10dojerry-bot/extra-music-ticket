@@ -460,10 +460,3 @@ body,button,input,select{font-family:Arial,Helvetica,sans-serif;font-weight:400;
  .home-brand>small{font-size:8px;line-height:1.2}
  .home-topbar .nav{gap:8px}
 }
-
-@media (min-width: 1024px) and (hover: hover) and (pointer: fine) {
-  .workspace.epp-guided-flow {
-    width: 100%;
-    max-width: 100% !important;
-  }
-}
