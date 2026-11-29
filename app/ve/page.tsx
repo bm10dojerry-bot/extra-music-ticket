@@ -2,11 +2,11 @@
 import {useEffect,useState} from "react";
 import QRCode from "qrcode";
 type Ticket={id:string;seat:string;zone:string|null;checkedIn:boolean;qrValue:string};
-type Data={code:string;showId:string;showTitle:string;artist:string|null;showDate:string|null;showTime:string|null;venueName:string|null;venueAddress:string|null;buyerName:string;isVipInvitation?:boolean;amount:number;tickets:Ticket[]};
+type Data={code:string;showId:string;showTitle:string;artist:string|null;showDate:string|null;showTime:string|null;venueName:string|null;venueAddress:string|null;buyerName:string;isVipInvitation?:boolean;amount:number;groupQrValue?:string;tickets:Ticket[]};
 export default function TicketsPage(){
  const [data,setData]=useState<Data|null>(null),[error,setError]=useState(""),[images,setImages]=useState<Record<string,string>>({});
  useEffect(()=>{const q=new URLSearchParams(window.location.search);const code=q.get("code"),token=q.get("token"),ticket=q.get("ticket");if(!ticket&&(!code||!token)){setError("Thiếu mã đơn hoặc mã bảo mật");return}
- fetch(ticket?"/api/tickets?ticket="+encodeURIComponent(ticket):"/api/tickets?code="+encodeURIComponent(code||"")+"&token="+encodeURIComponent(token||""),{cache:"no-store"}).then(async r=>{const d=await r.json();if(!r.ok)throw Error(d.error||"Không tải được vé");return d as Data}).then(async d=>{setData(d);const entries=await Promise.all(d.tickets.map(async t=>[t.id,await QRCode.toDataURL(t.qrValue,{width:320,margin:2,errorCorrectionLevel:"M"})] as const));setImages(Object.fromEntries(entries))}).catch(e=>setError(e instanceof Error?e.message:"Không tải được vé"))},[]);
+ fetch(ticket?"/api/tickets?ticket="+encodeURIComponent(ticket):"/api/tickets?code="+encodeURIComponent(code||"")+"&token="+encodeURIComponent(token||""),{cache:"no-store"}).then(async r=>{const d=await r.json();if(!r.ok)throw Error(d.error||"Không tải được vé");return d as Data}).then(async d=>{setData(d);const entries=await Promise.all(d.tickets.map(async t=>[t.id,await QRCode.toDataURL(t.qrValue,{width:320,margin:2,errorCorrectionLevel:"M"})] as const));if(d.groupQrValue)entries.push(["group",await QRCode.toDataURL(d.groupQrValue,{width:360,margin:2,errorCorrectionLevel:"M"})]);setImages(Object.fromEntries(entries))}).catch(e=>setError(e instanceof Error?e.message:"Không tải được vé"))},[]);
  return <main style={{minHeight:"100vh",background:"radial-gradient(ellipse at 50% 0%,#3a1924 0%,#101114 48%,#08090b 100%)",color:"#f8f4e9",padding:"32px 16px 70px",fontFamily:"Arial,sans-serif"}}>
  <div style={{maxWidth:640,margin:"auto"}}>
  <header style={{textAlign:"center",marginBottom:32}}><a href="/" style={{color:"#ff5260",textDecoration:"none",fontWeight:900,letterSpacing:4,fontSize:22}}>+1 EXTRA</a><div style={{fontSize:11,letterSpacing:5,color:"#ffffff",marginTop:8}}>MUSIC SHOW · E-TICKET</div></header>
@@ -14,6 +14,10 @@ export default function TicketsPage(){
  {error&&<div role="alert" style={{padding:20,background:"#382024",borderRadius:12}}>{error}</div>}
  {!data&&!error&&<p style={{textAlign:"center"}}>Đang chuẩn bị vé của bạn...</p>}
  {data&&<><div style={{textAlign:"center",marginBottom:22,color:"#d4c4c7"}}>Mã đơn <strong style={{color:"#fff"}}>{data.code}</strong></div>
+ {data.groupQrValue&&<section style={{background:"#211b20",border:"1px solid #8d434b",borderRadius:18,textAlign:"center",padding:24,marginBottom:24}}>
+ <h2 style={{marginTop:0}}>QR CHECK-IN CẢ ĐƠN</h2><p><strong>{data.tickets.length} vé</strong> · Ghế {data.tickets.map(t=>t.seat).join(", ")}</p>
+ {images.group?<img src={images.group} alt="QR check-in cả đơn hàng" width={260} height={260} style={{maxWidth:"100%",height:"auto",background:"white",padding:8,borderRadius:10}}/>:<p>Đang tạo QR nhóm...</p>}
+ <p>Chỉ quét một mã cho nhóm. Nếu đến nhiều đợt, nhân viên sẽ ghi nhận số người thực tế. Giữ kín mã này. Mã riêng từng ghế bên dưới vẫn sử dụng được.</p></section>}
  <div style={{display:"grid",gap:24}}>{data.tickets.map((t,i)=><section key={t.id} style={{border:"1px solid #65343d",borderRadius:22,overflow:"hidden",background:"#161719",boxShadow:"0 20px 50px #0007"}}>
  <div style={{textAlign:"center",padding:"18px 20px 0",color:"#d4c4c7",fontSize:14}}>{data.isVipInvitation?"Khách mời VIP":t.zone==="A"||t.zone==="B"?"The VIP":"Khách hàng"}: <strong style={{color:"#fff"}}>{data.buyerName}</strong></div>
  <div style={{background:"linear-gradient(135deg,#481b27,#161719 70%)",padding:"30px 24px 25px",textAlign:"center",borderBottom:"1px dashed #806b4c"}}>
