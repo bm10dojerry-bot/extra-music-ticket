@@ -1,7 +1,7 @@
 "use client";
 import {useRef,useState,type FormEvent} from "react";
 
-type Result={code:string;show:string;detail:string;confirmed:boolean;url?:string};
+type Result={code:string;show:string;detail:string;confirmed:boolean;url?:string;mail?:string};
 export default function TicketCheck(){
   const [mode,setMode]=useState<"normal"|"urgent"|null>(null);
   const [results,setResults]=useState<Result[]>([]);
@@ -38,6 +38,18 @@ export default function TicketCheck(){
     }catch(error){if(current===generation.current)setMessage(error instanceof Error?error.message:"Tra cứu gián đoạn.");}
     finally{if(current===generation.current)setBusy(false);}
   }
+  async function deliver(row:Result){
+    const current=generation.current;
+    setBusy(true);
+    try{
+      const response=await fetch("/api/staff/ticket-link?code="+encodeURIComponent(row.code),{method:"POST"});
+      const data=await response.json();
+      if(current!==generation.current)return;
+      if(!response.ok)throw Error(data.error);
+      setResults(rows=>rows.map(item=>item.code===row.code?{...item,url:data.url,mail:data.mail}:item));
+    }catch{if(current===generation.current)setMessage("Chưa xác nhận gửi email. Vui lòng kiểm tra lại.");}
+    finally{if(current===generation.current)setBusy(false);}
+  }
   return <section aria-label="Kiểm tra vé khách hàng">
     <button type="button" aria-pressed={mode==="normal"} onClick={()=>{clear();setMode("normal");}}>Kiểm tra vé</button>{" "}
     <p>Chỉ dùng “Check vé khẩn cấp” khi khách báo đã chuyển tiền nhưng chưa nhận được vé trong một trong hai trường hợp: khách chuyển tiền sau 15 phút giữ ghế hoặc khách ghi sai nội dung chuyển khoản.</p>
@@ -46,7 +58,7 @@ export default function TicketCheck(){
       {mode==="normal"&&<label>Tra theo <select name="field"><option value="code">Mã đơn</option><option value="buyer_phone">Số điện thoại</option><option value="buyer_email">Email</option></select></label>}{" "}
       <label>{mode==="urgent"?"Email đã dùng khi đặt vé":"Thông tin khách"} <input type={mode==="urgent"?"email":"text"} required maxLength={160} name="value"/></label>{" "}
       <button disabled={busy}>{busy?"Đang kiểm tra…":"Kiểm tra ngay"}</button>
-      <div aria-live="polite">{message}{results.map(row=><p key={row.code}><strong>{row.code} · {row.show}</strong> — {row.detail} {row.url&&<><a href={row.url} target="_blank" rel="noreferrer">Mở vé</a> <input aria-label="Link vé gửi khách" readOnly value={row.url} onFocus={event=>event.currentTarget.select()}/></>} {mode==="urgent"&&!row.confirmed&&"Sale trực tiếp xin mã giao dịch, số tiền và giờ chuyển để đối chiếu và phản hồi khách. Kiểm tra ghế trước khi xác nhận với khách."}</p>)}</div>
+      <div aria-live="polite">{message}{results.map(row=><p key={row.code}><strong>{row.code} · {row.show}</strong> — {row.detail} {row.url&&<><button type="button" disabled={busy} onClick={()=>void deliver(row)}>Xuất vé trả khách</button> <button type="button" onClick={async()=>{try{await navigator.clipboard.writeText(row.url!);setMessage("Đã sao chép link vé.");}catch{setMessage("Chọn đường dẫn để sao chép thủ công.");}}}>Copy link vé gửi khách</button> {row.mail} <a href={row.url} target="_blank" rel="noreferrer">Mở vé</a> <input aria-label="Link vé gửi khách" readOnly value={row.url} onFocus={event=>event.currentTarget.select()}/></>} {mode==="urgent"&&!row.confirmed&&"Sale trực tiếp xin mã giao dịch, số tiền và giờ chuyển để đối chiếu và phản hồi khách. Kiểm tra ghế trước khi xác nhận với khách."}</p>)}</div>
     </form>}
   </section>;
 }
