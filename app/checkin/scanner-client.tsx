@@ -124,22 +124,28 @@ export default function CheckinPage({embedded=false}:{embedded?:boolean}){
  <section style={{background:"#1b202b",padding:16,borderRadius:14,marginBottom:16}}><label style={{display:"grid",gap:6}}>Chọn show<select disabled={busy||uncertain||storageBlocked} value={show} onChange={e=>{setShow(e.target.value);clearScan();setCamera(false)}} style={{padding:12,borderRadius:8}}><option value="">{embedded?"Tất cả show":"Chọn chương trình tại cổng"}</option>{stats?.shows.map(s=><option key={s.id} value={s.id}>{s.artist} · {s.date.split("-").reverse().join("/")}</option>)}</select></label>
  <div style={{display:"grid",gridTemplateColumns:"repeat(3,minmax(0,1fr))",gap:8,marginTop:12}}>{[["Vé phát hành",stats?.total],["Đã vào",stats?.checkedIn],["Chưa vào",stats?.remaining]].map(([label,n])=><div key={String(label)} style={{padding:12,background:"#2a3040",borderRadius:9,textAlign:"center"}}><div style={{fontSize:12}}>{label}</div><strong style={{display:"block",fontSize:26}}>{n??"—"}</strong></div>)}</div>
  {statsError&&<p role="alert">{statsError}</p>}<p style={{fontSize:12,color:"#aeb3bd"}}>Thống kê vé điện tử, cập nhật mỗi 10 giây.</p></section>
- {!embedded&&<><button disabled={!show||storageBlocked} style={button} onClick={()=>setCamera(!camera)}>{camera?"Tắt camera":"Mở camera liên tục"}</button>{camera&&<video ref={video} playsInline muted style={{width:"100%",marginTop:12,borderRadius:12}}/>}
- <p>Quét QR cả đơn hoặc QR từng ghế. Camera không tự tắt sau mỗi lượt.</p>
+ {!embedded&&<div className={camera?"camera-stage":undefined}><style>{`
+.camera-stage{position:fixed;inset:0;z-index:9999;background:#101010;isolation:isolate;overflow:auto;padding:env(safe-area-inset-top) 14px env(safe-area-inset-bottom)}
+.camera-stage video{position:absolute;inset:0;width:100%!important;height:100%;margin:0!important;object-fit:contain;z-index:-1}
+.camera-stage>button:first-of-type{position:absolute;top:max(12px,env(safe-area-inset-top));right:12px}
+.camera-stage>h2,.camera-stage>section,.camera-stage>p[role=alert]{position:absolute;bottom:max(16px,env(safe-area-inset-bottom));left:4%;right:4%;max-height:65%;overflow:auto;background:#20232a!important;border-radius:12px;color:white;text-align:center}
+.camera-stage>section:has(~h2){bottom:22%}
+`}</style><button disabled={!show||storageBlocked} style={button} onClick={()=>{if(!uncertain)clearScan();setMessage("");setCamera(!camera)}}>{camera?"Tắt camera":"Mở camera liên tục"}</button>{camera&&<video ref={video} playsInline muted style={{width:"100%",marginTop:12,borderRadius:12}}/>}
+ {!camera&&<><p>Quét QR cả đơn hoặc QR từng ghế. Camera không tự tắt sau mỗi lượt.</p>
  <textarea ref={inputRef} aria-label="Quét vé USB hoặc dán đường dẫn QR" onKeyDown={event=>{
   if(event.key!=="Enter" || event.shiftKey || event.nativeEvent.isComposing)return;
   event.preventDefault();
   const raw=event.currentTarget.value.trim();
   if(raw && !event.repeat && !busyRef.current)void read(raw);
  }} rows={2} value={value} disabled={busy||uncertain||storageBlocked} onChange={e=>{setRaw(e.target.value);setGroup(null)}} placeholder="Quét vé bằng máy USB (Enter) hoặc dán đường dẫn QR" style={{width:"100%",boxSizing:"border-box",padding:10}}/>
- <div style={{display:"flex",gap:8,marginTop:8,flexWrap:"wrap"}}><button style={button} disabled={busy||uncertain||storageBlocked||!value||!show} onClick={()=>void read(value)}>Đọc QR</button><button style={button} disabled={busy||uncertain||storageBlocked||!value} onClick={()=>{clearScan();setMessage("")}}>Bỏ mã</button></div>
+ <div style={{display:"flex",gap:8,marginTop:8,flexWrap:"wrap"}}><button style={button} disabled={busy||uncertain||storageBlocked||!value||!show} onClick={()=>void read(value)}>Đọc QR</button><button style={button} disabled={busy||uncertain||storageBlocked||!value} onClick={()=>{clearScan();setMessage("")}}>Bỏ mã</button></div></>}
  {group&&<section style={{background:"#252b36",padding:16,borderRadius:14,marginTop:14}}><h2 style={{marginTop:0}}>Đơn {group.code}</h2><p style={{fontSize:20}}>{group.total} vé · đã vào {group.checkedIn} · còn <strong>{group.remaining}</strong></p>
  {group.remaining>0&&<><p>Chọn số người thực tế đang vào cổng:</p><div style={{display:"flex",gap:8,alignItems:"center"}}><button style={button} disabled={busy||uncertain||quantity<=1} onClick={()=>setQuantity(n=>n-1)}>−</button><strong style={{fontSize:32,minWidth:48,textAlign:"center"}}>{quantity}</strong><button style={button} disabled={busy||uncertain||quantity>=group.remaining} onClick={()=>setQuantity(n=>n+1)}>+</button><button style={button} disabled={busy||uncertain} onClick={()=>setQuantity(group.remaining)}>Cả nhóm</button></div><p style={{fontSize:12}}>Hệ thống ghi nhận các ghế chưa sử dụng theo thứ tự. Nếu cần xác nhận ghế cụ thể, quét QR riêng của ghế đó.</p><button style={{...button,width:"100%",fontSize:20,background:"#18783b"}} disabled={busy||storageBlocked} onClick={()=>void confirm()}>{busy?"Đang xác nhận…":uncertain?"Thử lại cùng yêu cầu":"Xác nhận "+quantity+" người"}</button></>}
  </section>}
  {uncertain&&!group&&value&&<button style={{...button,width:"100%",marginTop:12,background:"#18783b"}} disabled={busy||storageBlocked||!show} onClick={()=>void confirm()}>Thử lại yêu cầu {quantity} người trước đó</button>}
- {!uncertain&&!group&&value&&<button style={{...button,marginTop:12}} disabled={busy||storageBlocked||!show} onClick={()=>void confirm()}>Xác nhận vé riêng / tiếp tục</button>}
+ {!camera&&!uncertain&&!group&&value&&<button style={{...button,marginTop:12}} disabled={busy||storageBlocked||!show} onClick={()=>void confirm()}>Xác nhận vé riêng / tiếp tục</button>}
  {uncertain&&<p role="alert">Kết quả chưa rõ. Giữ nguyên số người và thử lại cùng yêu cầu để tránh đếm hai lần.</p>}
- {message&&<h2 role="status" aria-live="polite" style={{padding:12,background:message.startsWith("VÉ TRẺ EM")?"#146442":message.startsWith("VÉ NGƯỜI LỚN")?"#98263a":undefined}}>{message}</h2>}</>}
+ {message&&<h2 role="status" aria-live="polite" style={{padding:12,background:message.startsWith("VÉ TRẺ EM")?"#146442":message.startsWith("VÉ NGƯỜI LỚN")?"#98263a":undefined}}>{message}</h2>}</div>}
  {embedded&&<p>Quét vé thực tế trên trang check-in dành riêng cho nhân viên tại cổng.</p>}
  </div></main>
 }

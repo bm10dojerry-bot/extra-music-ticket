@@ -1,3 +1,4 @@
+import {openCheckinShows} from "../../../../lib/checkin-open-shows";
 import {NextRequest,NextResponse} from "next/server";
 import {requireRole,staffDb} from "../../../../lib/staff-auth";
 import {paidOrder,ticketFare} from "../../../../lib/extra-ticketing";
@@ -17,6 +18,7 @@ export async function POST(req:NextRequest){
  const ticket=rows[0];
  if(!ticket||ticket.qr_secret!==secret)return NextResponse.json({error:"QR không hợp lệ"},{status:404});
  if(show&&ticket.show_id!==show)return NextResponse.json({error:"Vé không thuộc show đang chọn"},{status:409});
+ if(!(await openCheckinShows()).some(s=>s.id===ticket.show_id))return NextResponse.json({result:"show_closed",error:"Show đã đóng check-in"},{status:409});
  const order=await paidOrder(ticket.order_code);
  if(!order||order.status!=="paid")return NextResponse.json({error:"Vé chưa thanh toán"},{status:409});
  const details={seat:ticket.seat_id,fare:ticketFare(order,ticket.seat_id)};

@@ -1,6 +1,6 @@
 import {NextRequest,NextResponse} from "next/server";
 import {requireRole,staffDb} from "../../../../lib/staff-auth";
-import {loadShows} from "../../../../lib/show-data";
+import {openCheckinShows} from "../../../../lib/checkin-open-shows";
 export const dynamic="force-dynamic";
 export async function GET(req:NextRequest){
  const actor=await requireRole(["admin","show_manager","sale","checkin"]);
@@ -8,7 +8,7 @@ export async function GET(req:NextRequest){
  const showId=req.nextUrl.searchParams.get("show")||"";
  if(showId&&!/^[a-z0-9-]{3,100}$/.test(showId))return NextResponse.json({error:"Show không hợp lệ"},{status:400});
  try{
-  const shows=await loadShows();
+  const shows=await openCheckinShows();
   const filter=showId?"&show_id=eq."+encodeURIComponent(showId):"";
   const [orders,tickets]=await Promise.all([
    staffDb("extra_payment_orders?select=code&status=eq.paid"+filter+"&limit=10000") as Promise<{code:string}[]>,
