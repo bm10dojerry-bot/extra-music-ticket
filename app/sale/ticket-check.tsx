@@ -24,7 +24,7 @@ export default function TicketCheck(){
       if(current!==generation.current)return;
       if(!response.ok)throw Error(body.error);
       setResults(body.results);
-      if(!body.results.length)setMessage("Chưa tìm thấy đơn trong phạm vi phụ trách. Kiểm tra lại thông tin hoặc nhờ quản trị viên tra cứu.");
+      if(!body.results.length)setMessage("Chưa tìm thấy đơn trong phạm vi phụ trách. Sale xác minh lại email nhận vé và mã đơn với khách.");
     }catch(error){if(current===generation.current)setMessage(error instanceof Error?error.message:"Tra cứu gián đoạn.");}
     finally{if(current===generation.current)setBusy(false);}
   }
@@ -36,7 +36,7 @@ export default function TicketCheck(){
       {mode==="normal"&&<label>Tra theo <select name="field"><option value="code">Mã đơn</option><option value="buyer_phone">Số điện thoại</option><option value="buyer_email">Email</option></select></label>}{" "}
       <label>{mode==="urgent"?"Email đã dùng khi đặt vé":"Thông tin khách"} <input type={mode==="urgent"?"email":"text"} required maxLength={160} name="value"/></label>{" "}
       <button disabled={busy}>{busy?"Đang kiểm tra…":"Kiểm tra ngay"}</button>
-      <div aria-live="polite">{message}{results.map(row=><p key={row.code}><strong>{row.code} · {row.show}</strong> — {row.detail} {mode==="urgent"&&!row.confirmed&&"Xin mã giao dịch, số tiền và giờ chuyển để Hải đối soát. Kiểm tra ghế trước khi xác nhận với khách."}</p>)}</div>
+      <div aria-live="polite">{message}{results.map(row=><p key={row.code}><strong>{row.code} · {row.show}</strong> — {row.detail} {mode==="urgent"&&!row.confirmed&&"Sale trực tiếp xin mã giao dịch, số tiền và giờ chuyển để đối chiếu và phản hồi khách. Kiểm tra ghế trước khi xác nhận với khách."}</p>)}</div>
     </form>}
   </section>;
 }
