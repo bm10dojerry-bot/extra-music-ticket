@@ -42,7 +42,7 @@ export async function POST(req:NextRequest){
  const code="EX"+randomBytes(8).toString("hex").toUpperCase(),token=randomBytes(24).toString("hex");
  try{
  const commissionLines=allocateSaleCommissionLines((seats as string[]).map(seat=>({seat,price:central?99000:seatFare(show.prices[valid.get(seat)! as "A"|"B"|"C"|"D"]!,childSeats.includes(seat))})),giftSeats as string[],amount);
- const rows=await staffDb("rpc/extra_reserve_order_with_commission",{method:"POST",body:JSON.stringify({p_code:code,p_token:token,p_show:show.id,p_venue:show.venue,p_seats:allSeats,p_amount:amount,p_name:name,p_phone:phone,p_email:email,p_commission_lines:commissionLines.map(line=>({...line,fareType:childSeats.includes(line.seat)?"child":"adult"}))})}) as {order_code:string;expires_at:string}[];
+ const rows=await staffDb("rpc/extra_reserve_order_with_commission",{method:"POST",body:JSON.stringify({p_code:code,p_token:token,p_show:show.id,p_venue:show.venue,p_seats:allSeats,p_amount:amount,p_name:name,p_phone:phone,p_email:email,p_commission_lines:commissionLines.map(line=>({...line,promotional:central||promotion!=="none",fareType:childSeats.includes(line.seat)?"child":"adult"}))})}) as {order_code:string;expires_at:string}[];
  if(!rows?.length)throw Error("Reservation failed");
  // Attribution is optional and must never prevent a successful seat reservation.
  if(body?.adsConsent===true&&body?.landingShowId===show.id){
