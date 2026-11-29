@@ -29,7 +29,7 @@ w=replace(w,'  if(recognition.reply){',[
 '  const exactCodes=reading24?.kind==="seat_map"?[]:seatCodes(latest.body);',
 '  if(isNewImage&&(!reading24||reading24.kind==="unreadable"||reading24.kind==="error"||reading24.kind==="other")){',
 '    const clarify=autoClarification(latest.body,"image",Boolean(currentOrder||state?.current_order_code||latestQuote));',
-'    if(clarify&&!history.find(m=>m.sender==="staff")?.body.includes(clarify)){await guard(job);await sendAiSalesMessage(job,chat,{purpose:"reply",body:clarify});await setState(job,"in_progress","AI đã hỏi rõ nội dung ảnh; chờ khách bổ sung.",null);return;}',
+'    if(clarify&&!history.some(m=>m.sender==="staff"&&m.body.includes(clarify))){await guard(job);await sendAiSalesMessage(job,chat,{purpose:"reply",body:clarify});await setState(job,"in_progress","AI đã hỏi rõ nội dung ảnh; chờ khách bổ sung.",null);return;}',
 '    await handoffToSale(job,"AI chưa đọc được nội dung khách gửi; cần kiểm tra ảnh gốc.","Nội dung ảnh chưa xác định được.");return;',
 '  }',
 '  if((reading24?.kind==="seat_map"&&isNewImage)||simpleSeatQuestion(latest.body)){',
@@ -55,7 +55,7 @@ w=replace(w,'  if(recognition.reply){',[
 '    }',
 '    if(isNewImage){',
 '      const clarify=autoClarification(latest.body,"seat",Boolean(currentOrder||state?.current_order_code||latestQuote));',
-'      if(clarify&&!history.find(m=>m.sender==="staff")?.body.includes(clarify)){await guard(job);await sendAiSalesMessage(job,chat,{purpose:"reply",body:clarify});await setState(job,"in_progress","AI đã yêu cầu mã ghế và show; chờ khách bổ sung.",null);return;}',
+'      if(clarify&&!history.some(m=>m.sender==="staff"&&m.body.includes(clarify))){await guard(job);await sendAiSalesMessage(job,chat,{purpose:"reply",body:clarify});await setState(job,"in_progress","AI đã yêu cầu mã ghế và show; chờ khách bổ sung.",null);return;}',
 '      await handoffToSale(job,"Cần kiểm tra vị trí khách đánh dấu trên sơ đồ.","Chưa đối chiếu được mã sơ đồ hoặc dấu đánh ghế.");return;',
 '    }',
 '  }',
@@ -73,7 +73,7 @@ w=replace(w,'      request_support:tool({description:',[
 w=replace(w,'  if(!action){\n    const text=result.text.trim();if(!safeAiConversationText(text))throw Error("Model response needs factual review");',[
 '  if(needsSupport){',
 '    const clarify=autoClarification(latest.body,"support",Boolean(currentOrder||state?.current_order_code||latestQuote));',
-'    if(clarify&&!history.find(m=>m.sender==="staff")?.body.includes(clarify)){await guard(job);await sendAiSalesMessage(job,chat,{purpose:"reply",body:clarify});await setState(job,"in_progress","AI tiếp tục tư vấn; chờ thông tin còn thiếu.",null);return;}',
+'    if(clarify&&!history.some(m=>m.sender==="staff"&&m.body.includes(clarify))){await guard(job);await sendAiSalesMessage(job,chat,{purpose:"reply",body:clarify});await setState(job,"in_progress","AI tiếp tục tư vấn; chờ thông tin còn thiếu.",null);return;}',
 '    await handoffToSale(job,"Cần kiểm tra yêu cầu ngoài khả năng AI.","AI yêu cầu nhân viên xử lý.",currentOrder?.code||null);return;',
 '  }',
 '  if(!action){',
@@ -139,6 +139,8 @@ assert.equal(policy.autoClarification("Vé đã mua","support",false),null);
 assert.equal(policy.autoClarification("Giá vé show nào","support",true),null);
 assert.equal(policy.autoClarification("Nội dung không xác định","support",false),null);
 assert.ok(w.includes('result.takeover_blocked===true'));
+assert.equal(w.split('!history.some(m=>m.sender==="staff"&&m.body.includes(clarify))').length-1,3,"All clarification paths must check prior outbound history, not only the latest reply");
+assert.ok(!w.includes('!history.find(m=>m.sender==="staff")?.body.includes(clarify)'));
 assert.ok(w.includes('await guard(job);await sendAiSalesMessage(job,chat,{purpose:"reply",body:clarify})'));
 for(const venue of ["ccc","laocai"]){const seats=v.seatsFor(venue),svg=maps.renderSeatMapSvg(venue,{}, {seats,taken:new Set([seats[0].id]),title:"<test>",checkedAt:"test"});for(const seat of seats)assert.ok(svg.includes('data-seat="'+seat.id+'"'),venue+" "+seat.id);assert.ok(svg.includes("#737984"));assert.ok(svg.includes("&lt;test&gt;"));}
 console.log("[AI SALE 2.4] Handoff, exact seat codes, two real layout maps and safety checks passed.");
