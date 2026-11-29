@@ -6,8 +6,8 @@ import {directionOrder,directionLabels,publicTierNames,publicTiers,publicRows,vi
 import "./public-seat-picker.css";
 const money=(n:number)=>n.toLocaleString("vi-VN")+"đ";
 const statusLabel={free:"còn trống",sold:"đã bán",held:"đang giữ",blocked:"đã khóa",unavailable:"chưa khả dụng"} as const;
-type Props={showId:string;venue:VenueId;seats:Seat[];inventory?:PublicInventory|null;prices?:PublicPrices;open:boolean;chosen:string[];limit:number;locked?:boolean;total:number;canContinue:boolean;onToggle:(id:string)=>void;onContinue:()=>void;onLegacy:()=>void};
-export default function PublicSeatPicker({showId,venue,seats,inventory,prices,open,chosen,limit,locked,total,canContinue,onToggle,onContinue,onLegacy}:Props){
+type Props={showId:string;venue:VenueId;seats:Seat[];inventory?:PublicInventory|null;prices?:PublicPrices;open:boolean;chosen:string[];limit:number;locked?:boolean;total:number;canContinue:boolean;onToggle:(id:string)=>void;onContinue:()=>void};
+export default function PublicSeatPicker({showId,venue,seats,inventory,prices,open,chosen,limit,locked,total,canContinue,onToggle,onContinue}:Props){
  const [tier,setTier]=useState<PublicTier|null>(null);
  const [row,setRow]=useState<string|null>(null);
  const [direction,setDirection]=useState<ViewDirection>("center");
@@ -23,7 +23,7 @@ export default function PublicSeatPicker({showId,venue,seats,inventory,prices,op
  const chooseTier=(z:PublicTier)=>{setTier(z);setRow(null);setDirection("center")};
  const pickRow=(r:string)=>{setRow(r);setDirection("center")};
  return <div className="extra-public-picker">
-  <div className="epp-top"><div><small>BƯỚC 1 / 3</small><h3>Chọn ghế của bạn</h3></div><button type="button" className="epp-link" onClick={onLegacy}>Sơ đồ kiểu cũ</button></div>
+  <div className="epp-top"><div><small>BƯỚC 1 / 3</small><h3>Chọn ghế của bạn</h3></div></div>
   {noInventory&&<p className="epp-alert" role="status">Đang tải tình trạng ghế. Chưa thể đặt ghế cho đến khi có dữ liệu.</p>}
   {!open&&<p className="epp-alert">Show chưa mở bán hoặc đã kết thúc.</p>}
   <div className="epp-tiers">{publicTiers.map(z=>{const ss=seats.filter(s=>s.zone===z),price=prices?.[z];return <button type="button" key={z} className={"epp-tier"+(tier===z?" active":"")} style={{borderLeftColor:zoneColors[z]}} onClick={()=>chooseTier(z)} disabled={!ss.length} aria-pressed={tier===z}><span><strong>{publicTierNames[z]}</strong><small>{tierName(showId,z)} · {ss.length} ghế</small></span><span><b>{price&&price>0?money(price):"Chưa có giá"}</b><small>{noInventory?"Đang cập nhật":available(ss)+" ghế trống"}</small></span></button>})}</div>
