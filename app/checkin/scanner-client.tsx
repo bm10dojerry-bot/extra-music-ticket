@@ -17,6 +17,9 @@ function parse(value:string):Code{
 const labels:Record<string,string>={invalid:"QR không hợp lệ",wrong_show:"Vé không thuộc show đang chọn",unpaid:"Đơn chưa thanh toán",show_closed:"Show đã đóng check-in",tickets_incomplete:"Đơn chưa đủ vé, chuyển bàn hỗ trợ",already_used:"Vé đã sử dụng hết",not_enough:"Số người vượt quá lượt còn lại",request_conflict:"Yêu cầu trùng không hợp lệ"};
 const button={padding:"14px 18px",border:0,borderRadius:10,background:"#be343b",color:"#fff",fontWeight:700 as const,cursor:"pointer"};
 export default function CheckinPage({embedded=false}:{embedded?:boolean}){
+ function fareLabel(d:{seat:string;fare:string}){
+   return (d.fare==="child"?"VÉ TRẺ EM":d.fare==="adult"?"VÉ NGƯỜI LỚN":"VÉ")+" · "+d.seat;
+ }
  const [value,setValue]=useState(""),[message,setMessage]=useState(""),[busy,setBusy]=useState(false),[camera,setCamera]=useState(false);
  const [stats,setStats]=useState<Stats|null>(null),[show,setShow]=useState(""),[statsError,setStatsError]=useState("");
  const [group,setGroup]=useState<Group|null>(null),[quantity,setQuantity]=useState(1),[uncertain,setUncertain]=useState(false);
@@ -48,7 +51,7 @@ export default function CheckinPage({embedded=false}:{embedded?:boolean}){
   if(!show){setMessage("Chọn show trước khi quét");return}
   if(!startBusy())return;
   setMessage("");
-  try{const c=parse(raw);if(c.kind==="group"){const d=await groupCall(c,"inspect");if(d.result!=="ready")throw Error(labels[d.result]||"Không xác minh được đơn");setGroup(d);setQuantity(d.remaining>0?1:0);if(!d.remaining)setMessage("Đơn đã check-in đủ");}else{setGroup(null);setMessage("QR một ghế – bấm xác nhận để check-in")}}
+  try{const c=parse(raw);if(c.kind==="group"){const d=await groupCall(c,"inspect");if(d.result!=="ready")throw Error(labels[d.result]||"Không xác minh được đơn");setGroup(d);setQuantity(d.remaining>0?1:0);if(!d.remaining)setMessage("Đơn đã check-in đủ");}else{setGroup(null);const res=await fetch("/api/staff/checkin",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({ticket:c.ticket,secret:c.secret,show,action:"inspect"})});const info=await res.json();if(!res.ok)throw Error(info.error||"Chưa đọc được vé");setMessage(fareLabel(info)+(info.used?" · Đã sử dụng":" · Chờ xác nhận"))}}
   catch(e){setMessage(e instanceof Error?e.message:"Không đọc được QR")}finally{endBusy()}
  }
  captured.current=(s:string)=>{if(storageBlocked||rawRef.current||busyRef.current||request.current)return;setRaw(s);void read(s)};
@@ -82,7 +85,7 @@ export default function CheckinPage({embedded=false}:{embedded?:boolean}){
    }
    const r=await fetch("/api/staff/checkin",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({ticket:c.ticket,secret:c.secret,show})});
    const d=await r.json();if(d.result!=="checked_in")throw Error(d.error||labels[d.result]||"Vé không hợp lệ");
-   setMessage("✅ CHECK-IN 1 NGƯỜI THÀNH CÔNG");clearScan();void refresh();
+   setMessage(fareLabel(d)+" · Đã check-in");clearScan();void refresh();
   }catch(e){if(request.current)setUncertain(true);setMessage(e instanceof Error?e.message:"Chưa nhận được kết quả check-in")}finally{endBusy()}
  }
  return <main style={{minHeight:embedded?"auto":"100vh",background:embedded?"transparent":"#0e1015",color:"white",fontFamily:"Arial,sans-serif",padding:embedded?0:20}}><div style={{maxWidth:embedded?"100%":560,margin:embedded?0:"auto"}}>
@@ -101,7 +104,7 @@ export default function CheckinPage({embedded=false}:{embedded?:boolean}){
  {uncertain&&!group&&value&&<button style={{...button,width:"100%",marginTop:12,background:"#18783b"}} disabled={busy||storageBlocked||!show} onClick={()=>void confirm()}>Thử lại yêu cầu {quantity} người trước đó</button>}
  {!uncertain&&!group&&value&&<button style={{...button,marginTop:12}} disabled={busy||storageBlocked||!show} onClick={()=>void confirm()}>Xác nhận vé riêng / tiếp tục</button>}
  {uncertain&&<p role="alert">Kết quả chưa rõ. Giữ nguyên số người và thử lại cùng yêu cầu để tránh đếm hai lần.</p>}
- {message&&<h2 role="status" aria-live="polite">{message}</h2>}</>}
+ {message&&<h2 role="status" aria-live="polite" style={{padding:12,background:message.startsWith("VÉ TRẺ EM")?"#146442":message.startsWith("VÉ NGƯỜI LỚN")?"#98263a":undefined}}>{message}</h2>}</>}
  {embedded&&<p>Quét vé thực tế trên trang check-in dành riêng cho nhân viên tại cổng.</p>}
  </div></main>
 }
