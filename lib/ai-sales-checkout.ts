@@ -93,7 +93,7 @@ export async function getAiSeatOptions(showId:string,quantity:number,zone?:AiSea
     readAll<{seat_id:string}>("extra_show_blocked_seats?show_id=eq."+encoded+"&select=seat_id&order=seat_id.asc"),
   ]);
   const taken=new Set([...orders.flatMap(row=>row.seats||[]),...sales.flatMap(row=>row.seats||[]),...blocks.map(row=>row.seat_id)]);
-  const seats=seatsFor(show.venueId,Object.fromEntries(layout.map(row=>[row.row_code,row.seat_count])),showId);
+  const seats=seatsFor(show.venueId,Object.fromEntries(layout.map(row=>[row.row_code,row.seat_count])));
   const free=seats.filter(seat=>!taken.has(seat.id)&&show.prices[seat.zone as AiSeatZone]!==null);
   const groups=new Map<string,typeof free>();
   for(const seat of free){if(zone&&seat.zone!==zone)continue;const group=groups.get(seat.row)||[];group.push(seat);groups.set(seat.row,group);}

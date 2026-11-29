@@ -33,3 +33,9 @@ const snapshot = 'export async function getAiSeatSnapshot(showId:string){\n  if(
   checkout.slice(read,end) + '  return {show,seats,taken};\n}\n\n';
 fs.writeFileSync(checkoutFile,checkout.slice(0,start) + snapshot + checkout.slice(start,read) +
   '  const {show,seats,taken}=await getAiSeatSnapshot(showId);\n' + checkout.slice(end));
+
+// Preserve earlier checkout-integrity guards. Apply the historical-show layout only after the guarded checkout source has been integrated.
+const layoutAnchor="seatsFor(show.venueId,Object.fromEntries(layout.map(row=>[row.row_code,row.seat_count])))";
+const integratedCheckout=fs.readFileSync(checkoutFile,"utf8");
+assert.equal(integratedCheckout.split(layoutAnchor).length,2,"Unique show-specific CCC layout anchor");
+fs.writeFileSync(checkoutFile,integratedCheckout.replace(layoutAnchor,"seatsFor(show.venueId,Object.fromEntries(layout.map(row=>[row.row_code,row.seat_count])),showId)"));
