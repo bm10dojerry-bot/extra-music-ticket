@@ -44,7 +44,7 @@ export function seatMapGeometry(venue:MapVenue,seats:readonly Seat[],showId=""){
  const rows=[...new Set(seats.map(s=>s.row))].sort();
  const maxRow=Math.max(2,...rows.map(row=>seats.filter(s=>s.row===row).length));
  const w=venue==="ccc"?112:Math.min(66,Math.max(26,Math.floor(2780/maxRow)-4));
- const h=venue==="ccc"?Math.min(50,Math.max(22,Math.floor(2860/(maxRow-1))-7)):76;
+ const h=venue==="ccc"?Math.min(maxRow>50?24:50,Math.max(22,Math.floor(2860/(maxRow-1))-7)):76;
  const cells:Cell[]=seats.map(s=>({id:s.id,row:s.row,x:x(s.x),y:y(s.y),w,h}));
  const anchors={left:80,right:W-80,top:300,bottom:H-210};
  // A deterministic layout identifier binds each show and every exact seat coordinate.

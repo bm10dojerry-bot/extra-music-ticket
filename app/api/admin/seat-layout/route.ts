@@ -16,7 +16,7 @@ export async function POST(req:NextRequest){
   const seatCount=Number(count);
   const next:Record<string,number>={...counts,[row]:seatCount};
   const valid=new Set(seatsFor(venue as VenueId,next).map(s=>s.id));
-  const ids=shows.filter(s=>s.venue===venue).map(s=>s.id);
+  const ids=shows.filter(s=>s.venue===venue&&!(venue==="ccc"&&s.id==="dinh-dung-2811")).map(s=>s.id);
   for(const id of ids){
    const [sales,orders]=await Promise.all([
     staffDb("ticket_sales?show_id=eq."+encodeURIComponent(id)+"&payment_verified=eq.true&select=seats&limit=10000") as Promise<{seats:string[]}[]>,
