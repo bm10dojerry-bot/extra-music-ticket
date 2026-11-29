@@ -59,3 +59,15 @@
   .epp-tiers {gap:7px;}
   .epp-guided-flow .epp-options {padding:10px;}
 }
+
+.epp-options .quantity-trigger{display:grid;place-content:center;gap:2px;min-height:44px;min-width:0;padding:4px;border-radius:10px;border:1px solid #67424b;background:#30232a;color:#ffe7ec;font:inherit}
+.quantity-trigger span{font-size:12px}.quantity-trigger strong{font-size:18px;font-variant-numeric:tabular-nums}.quantity-trigger small{font-size:12px}
+.epp-options .quantity-trigger.kids{background:#182e2a;color:#d1f4e4;border-color:#36574c}
+.epp-options .quantity-trigger.adults{display:inline-flex;align-items:center;gap:14px;padding:6px 12px}
+.quantity-dialog{width:min(320px,90vw);box-sizing:border-box;background:#202126;color:#fff;border:1px solid #53545b;border-radius:20px;padding:20px;color-scheme:dark}
+.quantity-dialog::backdrop{background:#08090cb8}
+.quantity-dialog h3{text-align:center;margin:0 0 12px}
+.quantity-wheel{height:220px;box-sizing:border-box;overflow-y:auto;overscroll-behavior:contain;scroll-snap-type:y mandatory;padding:88px 0;scrollbar-width:none;background:linear-gradient(to bottom,transparent 40%,#363840 40%,#363840 60%,transparent 60%);border-radius:12px}
+.quantity-wheel button{display:block;width:100%;height:44px;min-height:44px;border:0;background:transparent;color:#afafb8;font:500 21px/44px system-ui;scroll-snap-align:center;padding:0}
+.quantity-wheel button[aria-pressed=true]{color:#fff;font-weight:750}
+.quantity-actions{display:flex;justify-content:space-between;gap:12px;margin-top:16px}.quantity-actions button{min-height:44px;border:0;border-radius:10px;background:#33353c;color:white;padding:0 18px}.quantity-actions button:last-child{background:#ba263f;font-weight:bold}
