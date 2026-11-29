@@ -35,7 +35,7 @@ export default function CheckinPage({embedded=false}:{embedded?:boolean}){
   if(!embedded && show && !value && !busy && !uncertain && !storageBlocked) inputRef.current?.focus();
  },[embedded,show,value,busy,uncertain,storageBlocked]);
  const stageRef=useRef<HTMLDivElement>(null);
- const [demo,setDemo]=useState(false),[sound,setSound]=useState(true);
+ const [demo,setDemo]=useState(false);
  const demoUsed=useRef(false),audio=useRef<AudioContext|null>(null),spoken=useRef<Promise<AudioBuffer>|null>(null);
  useEffect(()=>{setDemo(new URLSearchParams(window.location.search).get("demo")==="1");return ()=>{void audio.current?.close()}},[]);
  function prepareSound(){
@@ -48,7 +48,7 @@ export default function CheckinPage({embedded=false}:{embedded?:boolean}){
  }
  function signal(used:boolean){
   const ctx=audio.current;
-  if(!sound||!ctx||ctx.state!=="running")return;
+  if(!ctx||ctx.state!=="running")return;
   if(used){
    navigator.vibrate?.([90,60,90]);
    void spoken.current?.then(buffer=>{const voice=ctx.createBufferSource();voice.buffer=buffer;voice.connect(ctx.destination);voice.start()}).catch(()=>{});
@@ -62,7 +62,7 @@ export default function CheckinPage({embedded=false}:{embedded?:boolean}){
   if(!uncertain)clearScan();
   setMessage("");
   if(!camera){
-   if(sound)prepareSound();
+   prepareSound();
    const stage=stageRef.current;
    if(stage?.requestFullscreen)void stage.requestFullscreen().catch(()=>{});
   }
@@ -190,7 +190,7 @@ export default function CheckinPage({embedded=false}:{embedded?:boolean}){
 .camera-stage>button:first-of-type{position:absolute;top:max(12px,env(safe-area-inset-top));right:12px}
 .camera-stage>h2,.camera-stage>section,.camera-stage>p[role=alert]{position:absolute;bottom:max(16px,env(safe-area-inset-bottom));left:4%;right:4%;max-height:65%;overflow:auto;background:#20232a!important;border-radius:12px;color:white;text-align:center}
 .camera-stage>section:has(~h2){bottom:22%}
-`}</style><button disabled={(!show&&!demo)||storageBlocked} style={button} onClick={toggleCamera}>{camera?"Tắt camera":"Mở camera liên tục"}</button>{!camera&&<button style={button} aria-pressed={sound} onClick={()=>{if(!sound)prepareSound();setSound(!sound)}}>{sound?"Âm và rung: bật":"Âm và rung: tắt"}</button>}{demo&&<strong> CHẾ ĐỘ THỬ</strong>}{camera&&<video ref={video} playsInline muted style={{width:"100%",marginTop:12,borderRadius:12}}/>}
+`}</style><button disabled={(!show&&!demo)||storageBlocked} style={button} onClick={toggleCamera}>{camera?"Tắt camera":"Mở camera liên tục"}</button>{demo&&<strong> CHẾ ĐỘ THỬ</strong>}{camera&&<video ref={video} playsInline muted style={{width:"100%",marginTop:12,borderRadius:12}}/>}
  {!camera&&<><p>Quét QR cả đơn hoặc QR từng ghế. Camera không tự tắt sau mỗi lượt.</p>
  <textarea ref={inputRef} aria-label="Quét vé USB hoặc dán đường dẫn QR" onKeyDown={event=>{
   if(event.key!=="Enter" || event.shiftKey || event.nativeEvent.isComposing)return;
