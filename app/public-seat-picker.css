@@ -28,3 +28,5 @@
     max-width: 100%;
   }
 }
+
+.epp-seats button.chosen[data-child="true"] { background: #146442; color: white; }
