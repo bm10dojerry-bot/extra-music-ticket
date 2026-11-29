@@ -7,7 +7,10 @@ type Scanner={detect:(v:HTMLVideoElement)=>Promise<{rawValue:string}[]>};
 type Group={result:string;code:string;total:number;checkedIn:number;remaining:number;remainingSeats:string[];admitted?:number;admittedSeats?:string[]};
 type Code={kind:"group";code:string;signature:string}|{kind:"seat";ticket:string;secret:string};
 function parse(value:string):Code{
- const u=new URL(value.trim());
+ const raw=value.trim();
+ if(raw==="EXTRA-DEMO-FRESH-01"||raw==="EXTRA-DEMO-USED-01")throw Error("Đây là vé mẫu. Mở trang quét ở chế độ thử.");
+ let u:URL;
+ try{u=new URL(raw)}catch{throw Error("Mã vừa quét không phải đường dẫn vé Extra.")}
  if(u.protocol!=="https:"||!["iextra.net","checkin.iextra.net"].includes(u.hostname)||u.pathname!=="/checkin")throw Error("QR không thuộc Extra Music Show");
  const code=u.searchParams.get("order")||"",signature=u.searchParams.get("group")||"";
  if(code||signature){if(!/^EX[0-9A-F]{16}$/.test(code)||!/^[a-f0-9]{64}$/.test(signature))throw Error("QR nhóm không hợp lệ");return {kind:"group",code,signature}}
