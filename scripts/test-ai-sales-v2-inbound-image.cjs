@@ -45,8 +45,8 @@ const imageModule=load("lib/ai-sales-inbound-image.ts",{
  "./ai-sales-policy":{AI_SALES_MODEL:"test-only"},
  "ai":{Output:{object:x=>x},generateText:async options=>{
   modelCalls++;const part=options.messages[0].content[1];
-  assert.equal(part.type,"image");assert.equal(part.mediaType,"image/jpeg");
-  assert.equal(part.image[0],255);assert.equal(part.image[1],216);
+  assert.equal(part.type,"file");assert.equal(part.mediaType,"image/jpeg");assert.equal("image" in part,false);
+  assert.equal(part.data[0],255);assert.equal(part.data[1],216);
   return {output:receipt};
  }}
 });
