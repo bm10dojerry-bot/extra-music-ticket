@@ -69,7 +69,19 @@ export default function CheckinPage({embedded=false}:{embedded?:boolean}){
   }catch(error){clearScan();setMessage(error instanceof Error?error.message:"QR không hợp lệ")}
  };
  useEffect(()=>{if(!camera)return;let alive=true,detecting=false,lastSeen="";let timer:ReturnType<typeof setInterval>|undefined;
+ async function enableAutoFocus(track:MediaStreamTrack){
+  try{
+   const capabilities=track.getCapabilities?.() as (MediaTrackCapabilities & {focusMode?:string[]})|undefined;
+   if(capabilities?.focusMode?.includes("continuous")){
+    const focus:MediaTrackConstraintSet & {focusMode:string}={focusMode:"continuous"};
+    await track.applyConstraints({advanced:[focus]});
+   }
+  }catch{/* Keep scanning with the camera's default focus when a driver rejects this setting. */}
+ }
  async function start(){try{const w=window as unknown as {BarcodeDetector?:new(o:{formats:string[]})=>Scanner};if(!w.BarcodeDetector)throw Error("Trình duyệt chưa hỗ trợ quét trực tiếp; dùng Chrome hoặc dán QR.");const detector=new w.BarcodeDetector({formats:["qr_code"]});const s=await navigator.mediaDevices.getUserMedia({video:{facingMode:"environment"},audio:false});if(!alive){s.getTracks().forEach(t=>t.stop());return}stream.current=s;if(video.current){video.current.srcObject=s;await video.current.play()}
+ const track=s.getVideoTracks()[0];
+ if(!alive)return;
+ if(track)void enableAutoFocus(track);
  timer=setInterval(async()=>{if(detecting||!video.current||video.current.readyState<2)return;detecting=true;try{const f=await detector.detect(video.current);if(!alive)return;const raw=f[0]?.rawValue||"";if(!raw){lastSeen="";return}if(raw!==lastSeen&&!rawRef.current&&!busyRef.current&&!request.current){lastSeen=raw;captured.current(raw)}}catch{}finally{detecting=false}},300);
  }catch(e){if(alive){setMessage(e instanceof Error?e.message:"Không mở được camera");setCamera(false)}}}
  void start();return()=>{alive=false;if(timer)clearInterval(timer);stream.current?.getTracks().forEach(t=>t.stop());stream.current=null}},[camera]);
