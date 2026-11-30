@@ -118,6 +118,20 @@ export default function AiSalesDashboard(){
       <div className={styles.card}><span className={styles.cardLabel}>Đang xử lý</span><strong>{data?numberFormat.format(data.totals.inProgress):"—"}</strong><small>Tư vấn, chờ thanh toán hoặc giao vé</small></div>
     </div>
 
+    <div className={styles.results} aria-label="Giám sát chốt vé">
+      <div className={styles.resultsHeading}><div><h2>Giám sát chốt vé · cần xử lý</h2><p>Khách chờ quá 3 phút, thiếu xác nhận gửi QR hoặc đã nhận tiền nhưng chưa giao đủ vé.</p></div><span className={styles.updated}>{data?.watchdog?.status==="ok"?"Cập nhật "+displayTime(data.updatedAt):"Chưa có dữ liệu xác minh"}</span></div>
+      {data?.watchdog?.status!=="ok"?<p className={styles.warning} role="status">Chưa kiểm tra được bộ giám sát; không có nghĩa là không có lỗi.</p>:
+        data.watchdog.issues.length===0?<div className={styles.empty}>Chưa phát hiện trường hợp cần xử lý trong phạm vi giám sát.</div>:
+        <div className={styles.list}>
+          {data.watchdog.issues.map(issue=><article className={styles.conversation} key={issue.issue_key}>
+            <div className={styles.conversationMain}><div className={styles.conversationHeading}><h3>{issue.customer_name||"Khách Messenger"}</h3><span className={styles.needs_attention}>{issue.kind==="paid"?"Tiền về / vé":issue.kind==="qr"?"Thiếu QR":"Chờ phản hồi"}</span></div>
+              <p className={styles.summary}>{issue.reason}</p><div className={styles.metadata}><span>Từ {displayTime(issue.since_at)}</span><span>{issue.paused?"AI tạm dừng / đã đóng":"Chưa xác nhận hoàn tất"}</span></div>
+            </div><div className={styles.orderInfo}>{issue.order_code?<code>{issue.order_code}</code>:<span className={styles.noOrder}>Chưa có đơn cần đối soát</span>}</div>
+            <div className={styles.rowActions}><a className={styles.secondary} href={"/admin?section=support-chats&chatId="+encodeURIComponent(issue.chat_id)}>Xử lý hội thoại</a>{issue.order_code?<a className={styles.quiet} href={"/admin?section=tickets&orderCode="+encodeURIComponent(issue.order_code)}>Tra cứu đơn</a>:null}</div>
+          </article>)}
+        </div>}
+      {data?.watchdog?.limited?<p className={styles.limitNote}>Đang hiển thị 50 trường hợp ưu tiên; còn dữ liệu chưa hiển thị.</p>:null}
+    </div>
     <div ref={resultsRef} className={styles.results}>
       <div className={styles.resultsHeading}><div><h2>Kết quả AI bán vé</h2><p>Khách đang tư vấn hoặc chờ thanh toán được theo dõi riêng.</p></div><span className={styles.updated}>{data?"Cập nhật "+displayTime(data.updatedAt)+" · giờ Việt Nam":loading?"Đang tải dữ liệu…":"Chưa có dữ liệu"}</span></div>
       <div className={styles.filters}>

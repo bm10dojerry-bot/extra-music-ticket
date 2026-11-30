@@ -1,0 +1,7 @@
+# AI Sale watchdog
+
+Scope: configured Messenger page. Existing cron scans every minute; threshold 3 minutes, actual timing depends on cron/queue latency. Live Admin report lists unresolved incidents (unanswered within 24h, missing payment delivery for last 24h, paid delivery in last 7 days or upcoming show). A provider-acknowledged QR attachment **or** verified payment URL counts as delivered. A complete paid ticket set plus either confirmed email or Messenger delivery counts as delivered. These are not read receipts.
+
+Alert keys are unique per latest unanswered customer message or order/stage. Existing owner notification queue is reused. Only existing canonical jobs may be recovered, once per incident, within their original retry budgets. The watchdog does not create orders or issue tickets. For paid recovery, Messenger-only prevents potentially duplicated email. Unknown delivery, manual takeover, missing tickets, stale consent, exhausted attempts, existing active jobs, or unresolved payment reports remain for Admin. The watch does not modify chat/payment state directly. Cron scans bounded batches; dashboard shows first 50 by priority.
+
+Release gate: apply and test the watchdog migration before production. To disable watchdog mutations set EXTRA_AI_WATCHDOG=0; keep the read-only Admin report and the new job safety flag. No production test messages or orders are required.

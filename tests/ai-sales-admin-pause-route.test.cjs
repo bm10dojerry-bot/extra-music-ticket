@@ -16,6 +16,7 @@ function fixture({actor={id:"owner",role:"admin"},chatExists=true,settings={enab
   "../../../../lib/facebook-page-oauth":{},
   "../../../../lib/ai-sales":{aiRpc:async(name,args)=>{calls.push(["rpc",name,args]);return result;},getAiSalesSettings:async()=>settings,aiSalesConfigurationReady:()=>true,runAiSalesQueue:async()=>{throw Error("Test must not run an external worker");}},
   "../../../../lib/ai-sales-policy":{AI_SALES_MODEL:"fixture",AI_SALES_MODEL_LABEL:"fixture"},
+  "../../../../lib/ai-sales-watchdog":{listAiSalesWatchdog:async()=>({status:"ok",issues:[],limited:false})},
   "../../../../lib/ai-sales-notifications":{sendAiSalesOwnerNotifications:async()=>{throw Error("Test must not send notifications");}}
  };
  const mod={exports:{}};
