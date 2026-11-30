@@ -23,7 +23,7 @@ export async function prepareSeatAdvice(_chatId:string, _jobId:string|null, body
   // Each new explicit customer request may receive the requested image, even if an old message contained it.
   // Transport deduplication remains scoped to the current guarded job/outbox (or timeout claim).
   // Never retry an ambiguous transport send automatically; a distinct customer request is not a retry.
-  const sendImage = intent.requestImage;
+  let sendImage = intent.requestImage;
   if (sendImage && !intent.advice) return {sendImage,selected};
   const intro = selected.venue === 'ccc' ? 'Ở CCC Sa Pa, ghế xếp vòng cung hướng về sân khấu bên phải sơ đồ. Các hàng ghế trải từ sát sân khấu ra phía sau.' : 'Ở Lào Cai, sân khấu ở phía trước hai dãy ghế. Các hàng phía trước gần sân khấu hơn.';
   let text = intro + ' Mình muốn xem đêm nhạc của ca sĩ nào để em so giá vé và chọn ghế phù hợp ạ?';
@@ -49,6 +49,9 @@ export async function prepareSeatAdvice(_chatId:string, _jobId:string|null, body
         const options = rankSeatGroups(fresh.show.venueId,fresh.seats,fresh.seats.filter(s => !fresh.taken.has(s.id)),fresh.show.prices,quantity,compareTiers ? undefined : memory.zone,memory.seatView,ceiling);
         const request=body.normalize('NFD').replace(/\p{M}/gu,'').replace(/[đĐ]/g,'d').toLowerCase();
         const priority=/so sanh|gan hay xa|thap hay cao/.test(request)?'compare':/\b(?:tiet kiem|re|gia thap|ngan sach)\b/.test(request)?'price':/ngoi xa|hang sau/.test(request)?'far':/gan|hang dau/.test(request)?'near':'compare';
+        const declinedMap = /\b(?:khong(?: can| muon)?|dung|khoi)\s+(?:gui(?: lai)?\s+)?(?:anh|hinh|so do)\b/.test(request);
+        const alreadySent = history.some(message => message.sender === 'staff' && message.staff_name === 'EXTRA AI' && message.body.startsWith('[Ảnh sơ đồ ghế '));
+        if (options.length && !declinedMap && !alreadySent) sendImage = true;
         text = describeSeats(options,show.artist,priority,z=>tierName(show.id,z),couple);
         if(options.length && /\b(?:so|lo|ngai)\b.{0,35}\b(?:xa|khong thay|kho nhin|bi che)\b/.test(request))text="Em hiểu mình muốn nhìn rõ sân khấu. "+text;
         if(options.length && !memory.quantity)text+=' Mình đi mấy người để em kiểm tra ghế liền nhau ạ?';
