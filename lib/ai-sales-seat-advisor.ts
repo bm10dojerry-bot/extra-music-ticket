@@ -50,7 +50,7 @@ export async function prepareSeatAdvice(_chatId:string, _jobId:string|null, body
         const request=body.normalize('NFD').replace(/\p{M}/gu,'').replace(/[đĐ]/g,'d').toLowerCase();
         const priority=/so sanh|gan hay xa|thap hay cao/.test(request)?'compare':/\b(?:tiet kiem|re|gia thap|ngan sach)\b/.test(request)?'price':/ngoi xa|hang sau/.test(request)?'far':/gan|hang dau/.test(request)?'near':'compare';
         const declinedMap = /\b(?:khong(?: can| muon)?|dung|khoi)\s+(?:gui(?: lai)?\s+)?(?:anh|hinh|so do)\b/.test(request);
-        const alreadySent = history.some(message => message.sender === 'staff' && message.staff_name === 'EXTRA AI' && message.body.startsWith('[Ảnh sơ đồ ghế '));
+        const alreadySent = history.some(message => message.sender === 'staff' && message.staff_name === 'EXTRA AI' && message.body.startsWith('[Ảnh sơ đồ ghế ') && message.body.endsWith('] (' + show.id + ')'));
         if (options.length && !declinedMap && !alreadySent) sendImage = true;
         text = describeSeats(options,show.artist,priority,z=>tierName(show.id,z),couple);
         if(options.length && /\b(?:so|lo|ngai)\b.{0,35}\b(?:xa|khong thay|kho nhin|bi che)\b/.test(request))text="Em hiểu mình muốn nhìn rõ sân khấu. "+text;
