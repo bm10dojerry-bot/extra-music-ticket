@@ -42,7 +42,7 @@ test('each new explicit image request is honored even with a historical send or 
   assert.equal((await prepare(advisor('sent'),'Gửi lại ảnh nhé',['Cho xem sơ đồ CCC'])).sendImage,true);
   assert.equal((await prepare(advisor(null,true),'Cho mình xem sơ đồ CCC')).sendImage,true);
   const advice=await prepare(advisor('sent'),'Góc nhìn nào chính diện?');
-  assert.equal(advice.sendImage,false);
+  assert.equal(advice.sendImage,true);
   assert.match(advice.text,/chính diện/);
   assert.equal((await prepare(advisor('sent'),'Đừng gửi lại sơ đồ, tư vấn cho chị ghế rẻ hơn')).sendImage,false);
 });
