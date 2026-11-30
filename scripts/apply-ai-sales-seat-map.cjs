@@ -17,7 +17,7 @@ const branch=[
 '    if(!selected){await sendAiSalesMessage(job,chat,{purpose:"reply",body:"Dạ, mình đang quan tâm sơ đồ ghế ở CCC Sa Pa hay sân khấu +1 Extra Lào Cai, hoặc show ca sĩ nào ạ?"});return;}',
 '    const availability=wantsSeatAvailability(latest.body);',
 '    const imageUrl=SEAT_MAP_URL(selected.venue);',
-'    const marker="[Ảnh sơ đồ ghế "+seatMapVenueName(selected.venue)+"]";',
+'    const marker="[Ảnh sơ đồ ghế "+seatMapVenueName(selected.venue)+"]"+(selected.show?" ("+selected.show.id+")":"");',
 '    try{await sendAiSalesMessage(job,chat,{purpose:"reply",body:marker},imageUrl);}',
 '    catch(error){',
 '      if(!(error instanceof MessengerSendError)||error.ambiguous)throw error;',

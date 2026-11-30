@@ -42,7 +42,7 @@ test('each new explicit image request is honored even with a historical send or 
   assert.equal((await prepare(advisor('sent'),'Gửi lại ảnh nhé',['Cho xem sơ đồ CCC'])).sendImage,true);
   assert.equal((await prepare(advisor(null,true),'Cho mình xem sơ đồ CCC')).sendImage,true);
   const advice=await prepare(advisor('sent'),'Góc nhìn nào chính diện?');
-  assert.equal(advice.sendImage,false);
+  assert.equal(advice.sendImage,true);
   assert.match(advice.text,/chính diện/);
   assert.equal((await prepare(advisor('sent'),'Đừng gửi lại sơ đồ, tư vấn cho chị ghế rẻ hơn')).sendImage,false);
 });
@@ -57,4 +57,17 @@ test('seat comparison respects actual prices, available seats, the requested sid
   assert.equal(result.length,2);
   for(const option of result){assert.equal(option.view,'center');assert.ok(option.price<=650000);assert.ok(option.ids.every(id=>free.some(s=>s.id===id)));assert.ok(!(option.ids.some(s=>s.endsWith('20'))&&option.ids.some(s=>s.endsWith('21'))));}
   assert.ok(result[0].position<result[1].position); assert.ok(result[0].price>result[1].price);
+});
+
+test('automatic map is suppressed only after a map for this performance',async()=>{
+  const body='Góc nhìn nào chính diện?';
+  for(const id of ['sample','other-show']){
+    const messages=[
+      {sender:'staff',staff_name:'EXTRA AI',body:'[Ảnh sơ đồ ghế CCC Sa Pa] ('+id+')'},
+      {sender:'customer',body:'Cho mình hỏi show Nghệ sĩ'},
+      {sender:'customer',body}
+    ];
+    const result=await advisor(null).prepareSeatAdvice('chat','job',body,messages,null);
+    assert.equal(result.sendImage,id!=='sample');
+  }
 });
