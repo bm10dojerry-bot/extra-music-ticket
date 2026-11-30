@@ -335,3 +335,30 @@ BEGIN
 END $$;
 REVOKE ALL ON FUNCTION public.extra_sale_resume_unanswered() FROM PUBLIC,anon,authenticated;
 GRANT EXECUTE ON FUNCTION public.extra_sale_resume_unanswered() TO service_role;
+
+-- AI quotes already contain verified child seat IDs. Preserve these on the
+-- issued order so the payment recap, ticket email and gate use identical fares.
+CREATE FUNCTION public.extra_sale_apply_child_fares(p_code text,p_quote uuid,p_chat uuid)
+RETURNS void LANGUAGE sql SET search_path=pg_catalog,public AS $$
+ UPDATE public.extra_payment_orders o SET commission_lines=(
+  SELECT jsonb_agg(line || jsonb_build_object('fareType',CASE WHEN (q.quote->'childSeats') ? (line->>'seat') THEN 'child' ELSE 'adult' END) ORDER BY ord)
+  FROM jsonb_array_elements(o.commission_lines) WITH ORDINALITY x(line,ord)
+ )
+ FROM public.extra_messenger_ai_quotes q
+ WHERE q.id=p_quote AND q.chat_id=p_chat AND o.code=p_code AND q.quote->>'showId'=o.show_id
+ AND jsonb_array_length(coalesce(q.quote->'childSeats','[]'))>0 AND jsonb_typeof(o.commission_lines)='array'
+ AND o.seats @> ARRAY(SELECT jsonb_array_elements_text(q.quote->'childSeats'))
+ AND o.seats <@ ARRAY(SELECT jsonb_array_elements_text(q.quote->'seats') UNION ALL SELECT jsonb_array_elements_text(q.quote->'giftSeats'));
+$$;
+REVOKE ALL ON FUNCTION public.extra_sale_apply_child_fares(text,uuid,uuid) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.extra_sale_apply_child_fares(text,uuid,uuid) TO service_role;
+CREATE FUNCTION public.extra_sale_link_fares() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,public AS $$
+BEGIN
+ PERFORM public.extra_sale_apply_child_fares(NEW.order_code,NEW.quote_id,NEW.chat_id);
+ RETURN NEW;
+END $$;
+REVOKE ALL ON FUNCTION public.extra_sale_link_fares() FROM PUBLIC,anon,authenticated;
+CREATE TRIGGER extra_sale_link_fares AFTER INSERT ON public.extra_messenger_ai_orders FOR EACH ROW EXECUTE FUNCTION public.extra_sale_link_fares();
+SELECT public.extra_sale_apply_child_fares(a.order_code,a.quote_id,a.chat_id)
+FROM public.extra_messenger_ai_orders a JOIN public.extra_messenger_ai_quotes q ON q.id=a.quote_id
+WHERE jsonb_array_length(coalesce(q.quote->'childSeats','[]'))>0;
