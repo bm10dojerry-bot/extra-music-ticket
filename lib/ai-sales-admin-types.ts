@@ -19,7 +19,15 @@ export type AiSalesConversation = {
   ticketCount?: number | null;
 };
 
+export type AiSalesWatchdogIssue = {
+  issue_key:string;chat_id:string;customer_name:string;order_code:string|null;
+  kind:"wait"|"qr"|"paid";since_at:string;paused:boolean;reason:string;
+};
+export type AiSalesWatchdogReport = {
+  status:"ok"|"unavailable";issues:AiSalesWatchdogIssue[];limited:boolean;
+};
 export type AiSalesAdminResponse = {
+  watchdog?:AiSalesWatchdogReport;
   enabled: boolean;
   ready: boolean;
   modelLabel: string;

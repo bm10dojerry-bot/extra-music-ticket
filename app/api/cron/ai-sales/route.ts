@@ -9,6 +9,7 @@ import {runAttention30} from "../../../../lib/ai-sales-attention30";
 import {runAiSalesFollowup} from "../../../../lib/ai-sales-followup";
 import {runAiSalesManualTimeout} from "../../../../lib/ai-sales-manual-timeout";
 import {runCommentQueue} from "../../../../lib/ai-comment-leads";
+import {runAiSalesWatchdog} from "../../../../lib/ai-sales-watchdog";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
 export const maxDuration=300;
@@ -17,6 +18,7 @@ export async function GET(req:NextRequest){
  const expected="Bearer "+secret;
  if(secret.length<24||given.length!==expected.length||!timingSafeEqual(Buffer.from(given),Buffer.from(expected)))return NextResponse.json({error:"Unauthorized"},{status:401});
  try{
+  const watchdog=await runAiSalesWatchdog();
   if(new Date().getUTCMinutes()===0)await purgeShowSignals().catch(()=>console.warn("[ai-sales] Deferred expired media cleanup"));
   const [worker,comments,manualTimeout,recovery]=await Promise.all([runAiSalesQueue({maxJobs:4}),runCommentQueue({maxJobs:1,scan:true}),runAiSalesManualTimeout(),recoverRecentSeatMapImages()]);
   if(recovery.recovered)await runAiSalesQueue({maxJobs:4});
@@ -24,6 +26,6 @@ export async function GET(req:NextRequest){
   const notifications=await sendAiSalesOwnerNotifications();
   const followup=worker.enabled&&worker.ready?await runAiSalesFollowup():{enabled:false,sent:0};
   const attention30=worker.enabled&&worker.ready?await runAttention30():{enabled:false,eligible:0,sent:0,skipped:0,uncertain:0};
-  return NextResponse.json({...worker,comments,dayBefore,notifications,followup,manualTimeout,recovery,attention30},{headers:{"Cache-Control":"no-store"}});
- }catch{console.warn("[ai-sales] Scheduled run unavailable");return NextResponse.json({error:"AI sales processing temporarily unavailable"},{status:503,headers:{"Cache-Control":"no-store"}});}
+  return NextResponse.json({...worker,comments,dayBefore,notifications,followup,manualTimeout,recovery,attention30,watchdog},{headers:{"Cache-Control":"no-store"}});
+ }catch{await sendAiSalesOwnerNotifications().catch(()=>{});console.warn("[ai-sales] Scheduled run unavailable");return NextResponse.json({error:"AI sales processing temporarily unavailable"},{status:503,headers:{"Cache-Control":"no-store"}});}
 }

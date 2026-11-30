@@ -6,6 +6,7 @@ import {verifySaleSubscriptions} from "../../../../lib/facebook-page-oauth";
 import {aiRpc,aiSalesConfigurationReady,getAiSalesSettings,probeAiSalesModel,runAiSalesQueue} from "../../../../lib/ai-sales";
 import {AI_SALES_MODEL,AI_SALES_MODEL_LABEL} from "../../../../lib/ai-sales-policy";
 import {sendAiSalesOwnerNotifications} from "../../../../lib/ai-sales-notifications";
+import {listAiSalesWatchdog} from "../../../../lib/ai-sales-watchdog";
 import type {AiSalesAdminResponse,AiSalesConversation,AiSalesStatus} from "../../../../lib/ai-sales-admin-types";
 
 export const runtime="nodejs";
@@ -31,11 +32,12 @@ export async function GET(){
   const settings=await getAiSalesSettings();
   if(!settings)return reply({enabled:false,ready:false,modelLabel:AI_SALES_MODEL_LABEL,readinessMessage:"Chưa khởi tạo cấu hình AI cho Fanpage.",updatedAt:new Date().toISOString(),totals:{successful:0,unsuccessful:0,inProgress:0,revenue:0},conversations:[]} satisfies AiSalesAdminResponse);
   const page=encodeURIComponent(settings.page_id),relation="extra_support_chats!inner(id,customer_name,ai_mode)",scope="&extra_support_chats.messenger_page_id=eq."+page;
-  const [active,outcomes,totals,shows]=await Promise.all([
+  const [active,outcomes,totals,shows,watchdog]=await Promise.all([
    staffDb("extra_messenger_ai_state?select=chat_id,status,summary,reason,current_order_code,updated_at,"+relation+scope+"&status=in.(in_progress,awaiting_payment,needs_attention)&order=updated_at.desc&limit=250") as Promise<Active[]>,
    staffDb("extra_messenger_ai_outcomes?select=id,chat_id,result,summary,reason,order_code,created_at,"+relation+scope+"&result=in.(successful,unsuccessful)&order=created_at.desc&limit=250") as Promise<Outcome[]>,
    aiRpc<AiSalesAdminResponse["totals"]>("totals",{p_page_id:settings.page_id}),
    staffDb("managed_shows?select=id,artist,title&limit=500") as Promise<{id:string;artist:string;title:string}[]>,
+   listAiSalesWatchdog(settings.page_id),
   ]);
   const codes=[...new Set([...active.map(row=>row.current_order_code),...outcomes.map(row=>row.order_code)].filter((code):code is string=>Boolean(code)))];
   const orderMap=new Map((await orderMetadata(codes)).map(order=>[order.code,order])),showMap=new Map(shows.map(show=>[show.id,show.artist||show.title]));
@@ -49,7 +51,7 @@ export async function GET(){
   ].sort((a,b)=>Date.parse(b.updatedAt)-Date.parse(a.updatedAt));
   const configured=aiSalesConfigurationReady(),ready=configured&&!!settings.provider_checked_at&&!settings.provider_error;
   const notificationEmail=(process.env.REPORT_TO_EMAIL||"").trim();
-  return reply({enabled:settings.enabled,ready,modelLabel:AI_SALES_MODEL_LABEL,readinessMessage:!configured?"Cấu hình AI, Messenger, thanh toán hoặc email chưa đầy đủ.":settings.provider_error||(!settings.provider_checked_at?"Đang chờ kiểm tra kết nối AI thực tế.":null),updatedAt:new Date().toISOString(),totals,conversations,notificationEmailConfigured:Boolean(process.env.RESEND_API_KEY&&process.env.REPORT_FROM_EMAIL&&notificationEmail),notificationEmail:notificationEmail||null,limited:active.length===250||outcomes.length===250} satisfies AiSalesAdminResponse);
+  return reply({enabled:settings.enabled,ready,modelLabel:AI_SALES_MODEL_LABEL,readinessMessage:!configured?"Cấu hình AI, Messenger, thanh toán hoặc email chưa đầy đủ.":settings.provider_error||(!settings.provider_checked_at?"Đang chờ kiểm tra kết nối AI thực tế.":null),updatedAt:new Date().toISOString(),totals,conversations,watchdog,notificationEmailConfigured:Boolean(process.env.RESEND_API_KEY&&process.env.REPORT_FROM_EMAIL&&notificationEmail),notificationEmail:notificationEmail||null,limited:active.length===250||outcomes.length===250} satisfies AiSalesAdminResponse);
  }catch{console.warn("[ai-sales] Admin read unavailable");return reply({error:"Chưa tải được trạng thái AI bán vé. Vui lòng thử lại."},503);}
 }
 export async function PATCH(req:NextRequest){
