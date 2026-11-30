@@ -74,6 +74,8 @@ w=replace(w,'  if(!action){\n    const text=result.text.trim();if(!safeAiConvers
 '  if(needsSupport){',
 '    const clarify=autoClarification(latest.body,"support",Boolean(currentOrder||state?.current_order_code||latestQuote));',
 '    if(clarify&&!history.some(m=>m.sender==="staff"&&m.body.includes(clarify))){await guard(job);await sendAiSalesMessage(job,chat,{purpose:"reply",body:clarify});await setState(job,"in_progress","AI tiếp tục tư vấn; chờ thông tin còn thiếu.",null);return;}',
+'    await guard(job);',
+'    await sendAiSalesMessage(job,chat,action?.purpose==="reply"?action:{purpose:"reply",body:"Dạ, em đã nhận yêu cầu của mình. Em cần kiểm tra thêm để trả lời chính xác; mình không cần gửi lại thông tin đã cung cấp ạ."});',
 '    await handoffToSale(job,"Cần kiểm tra yêu cầu ngoài khả năng AI.","AI yêu cầu nhân viên xử lý.",currentOrder?.code||null);return;',
 '  }',
 '  if(!action){',
