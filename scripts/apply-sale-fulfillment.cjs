@@ -31,3 +31,17 @@ edit("lib/ai-sales.ts",[
  ['  await sendAiSalesMessage(job,chat,{purpose:"reply",body:paymentVerificationReply(order),orderCode:order?.code});',
   '  try{await sendAiSalesMessage(job,chat,{purpose:"reply",body:paymentVerificationReply(order),orderCode:order?.code});}finally{await handoffToSale(job,"Khách báo đã chuyển tiền; cần đối soát.",order?paymentClaimReason(order.code):"Cần đối soát giao dịch chuyển tiền chưa rõ mã đơn.",order?.code||null);}']
 ]);
+edit("lib/ai-sales-checkout.ts",[
+ ['p_quote_id:quoteId})}) as {outcome:string;order_code:string};',
+  `p_quote_id:quoteId})}).catch(async error=>{
+    if(error instanceof Error && /AI_SEAT_CONFLICT|Seats already reserved|Seats blocked by admin/i.test(error.message)){
+      const quote=await getAiLatestQuote(context.chatId);
+      if(quote?.id===quoteId)throw new AiCheckoutError("AI_SEAT_CONFLICT",await conflictOptions(quote.showId,[...quote.seats,...quote.giftSeats]));
+    }
+    throw error;
+  }) as {outcome:string;order_code:string};`]
+]);
+edit("lib/ai-sales.ts",[
+ ['      confirmationProblem=true;confirmationFailure=error instanceof Error?error.message:"";',
+  '      if(error instanceof AiCheckoutError && error.code==="AI_SEAT_CONFLICT"){await sendInbound({purpose:"reply",body:error.message});return;}\n      confirmationProblem=true;confirmationFailure=error instanceof Error?error.message:"";']
+]);

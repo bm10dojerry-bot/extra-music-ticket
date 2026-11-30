@@ -308,11 +308,13 @@ GRANT SELECT,UPDATE,INSERT ON public.extra_sale_transfer_notices TO service_role
 CREATE FUNCTION public.extra_sale_review_transfer() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,public AS $$
 DECLARE cid uuid;
 BEGIN
- IF NEW.outcome IN ('code_conflict_review','seat_conflict_review') AND EXISTS(SELECT 1 FROM public.extra_payment_orders WHERE code=NEW.order_code AND status<>'paid' AND amount_vnd=NEW.amount_vnd) THEN
+ IF NEW.outcome IN ('code_conflict_review','seat_conflict_review') AND EXISTS(SELECT 1 FROM public.extra_payment_orders WHERE code=NEW.order_code AND status<>'paid') THEN
   SELECT chat_id INTO cid FROM public.extra_messenger_ai_orders WHERE order_code=NEW.order_code;
   IF FOUND THEN
    PERFORM public.extra_sale_assign_review(cid,NEW.order_code,'Đã ghi nhận chuyển khoản; cần đối soát tiền và ghế trước khi xuất vé.','bank-review:'||NEW.transaction_id);
-   INSERT INTO public.extra_sale_transfer_notices(tx,order_code) VALUES(NEW.transaction_id,NEW.order_code);
+   IF EXISTS(SELECT 1 FROM public.extra_payment_orders WHERE code=NEW.order_code AND amount_vnd=NEW.amount_vnd) THEN
+    INSERT INTO public.extra_sale_transfer_notices(tx,order_code) VALUES(NEW.transaction_id,NEW.order_code);
+   END IF;
   END IF;
  END IF;
  RETURN NEW;
