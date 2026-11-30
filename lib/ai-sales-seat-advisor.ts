@@ -54,6 +54,7 @@ export async function prepareSeatAdvice(_chatId:string, _jobId:string|null, body
         if (options.length && !declinedMap && !alreadySent) sendImage = true;
         text = describeSeats(options,show.artist,priority,z=>tierName(show.id,z),couple);
         if(options.length && /\b(?:so|lo|ngai)\b.{0,35}\b(?:xa|khong thay|kho nhin|bi che)\b/.test(request))text="Em hiểu mình muốn nhìn rõ sân khấu. "+text;
+        if(options.length && memory.quantity)text+=" Mình muốn em giữ phương án nào ạ?";
         if(options.length && !memory.quantity)text+=' Mình đi mấy người để em kiểm tra ghế liền nhau ạ?';
       } catch { text = 'Em chưa kiểm tra được ghế trống và giá hiện tại của đêm ' + show.artist + '. ' + intro; }
     }

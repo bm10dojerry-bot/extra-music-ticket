@@ -1,3 +1,4 @@
+import {retrySaleDeliveries} from "../../../../lib/ai-sale-delivery-retry";
 import {recoverRecentSeatMapImages} from "../../../../lib/messenger-seat-image-recovery";
 import {purgeShowSignals} from "../../../../lib/messenger-show-signals";
 import {NextRequest,NextResponse} from "next/server";
@@ -18,6 +19,7 @@ export async function GET(req:NextRequest){
  const expected="Bearer "+secret;
  if(secret.length<24||given.length!==expected.length||!timingSafeEqual(Buffer.from(given),Buffer.from(expected)))return NextResponse.json({error:"Unauthorized"},{status:401});
  try{
+  await retrySaleDeliveries().catch(()=>console.warn("[ticket-email] Delivery queue deferred"));
   const watchdog=await runAiSalesWatchdog();
   if(new Date().getUTCMinutes()===0)await purgeShowSignals().catch(()=>console.warn("[ai-sales] Deferred expired media cleanup"));
   const [worker,comments,manualTimeout,recovery]=await Promise.all([runAiSalesQueue({maxJobs:4}),runCommentQueue({maxJobs:1,scan:true}),runAiSalesManualTimeout(),recoverRecentSeatMapImages()]);

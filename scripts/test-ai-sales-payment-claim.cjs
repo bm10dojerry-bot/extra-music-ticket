@@ -36,6 +36,7 @@ function harness(body,options={}){
    if(name==="begin_send")return {outcome:"send",outbox_id:"fixture-outbox-"+calls.rpc.length,send_token:"fixture-send"};
    if(name==="finish_send")return {outcome:params.p_result};
    if(name==="set_state"){Object.assign(state,{status:params.p_status,reason:params.p_reason,current_order_code:params.p_order_code});return {outcome:"updated"};}
+   if(name==="handoff"){Object.assign(state,{status:"needs_attention",reason:params.p_reason,current_order_code:params.p_order_code});return {outcome:"updated",mode:"manual"};}
    if(name==="record_email_delivery")return {outcome:"recorded"};
    throw Error("Unexpected RPC "+name);
   }
