@@ -2,7 +2,7 @@
 const el=id=>document.getElementById(id);
 let stage='seat', seats='', listening=false, mic, voice;
 function promptFor(){return {seat:'Dạ, mình thích hai ghế cạnh nhau hay gần giữa sân khấu ạ?',name:'Dạ, em ghi tên ai trên vé mẫu ạ?',phone:'Mình muốn dùng số điện thoại nào cho vé mẫu ạ?',email:'Em gửi vé mẫu về địa chỉ email nào ạ?',confirm:'Mình xem lại ghế và thông tin giúp em nhé. Khi thấy đúng, mình nói “xác nhận” là được ạ.',done:'Mã QR thử nghiệm đã hiện ở phần Thanh toán.'}[stage]}
-function say(text){el('reply').textContent=text;if(!listening)return;if(!window.speechSynthesis){listen();return}voice=new SpeechSynthesisUtterance(text);voice.lang='vi-VN';const vi=speechSynthesis.getVoices().find(v=>/^vi(?:-|_|$)/i.test(v.lang));if(vi)voice.voice=vi;voice.rate=0.92;voice.volume=0.65;voice.onend=listen;voice.onerror=()=>stop();speechSynthesis.speak(voice)}
+function say(text){el('reply').textContent=text;if(!listening)return;if(!window.speechSynthesis){listen();return}voice=new SpeechSynthesisUtterance(text);voice.lang='vi-VN';const vi=speechSynthesis.getVoices().find(v=>/^vi(?:-|_|$)/i.test(v.lang)&&/hoai\s*my|hoài\s*my|linh|\bfemale\b/i.test(v.name));if(!vi){el('reply').textContent=text+' (Máy chưa có giọng nữ tiếng Việt phù hợp. Mình vẫn có thể trả lời bằng micro.)';listen();return}voice.voice=vi;voice.rate=0.9;voice.volume=0.58;voice.onend=listen;voice.onerror=()=>stop();speechSynthesis.speak(voice)}
 function next(){stage=!seats?'seat':['name','phone','email'].find(k=>el(k).textContent==='—')||'confirm';say(promptFor())}
 function handle(raw){let s=raw.trim(),n=s.toLowerCase().replace(/[.!?]+$/,'');if(stage==='done')return;
 if(/đổi ghế|sửa ghế/.test(n)){stage='seat';say(promptFor());return}
