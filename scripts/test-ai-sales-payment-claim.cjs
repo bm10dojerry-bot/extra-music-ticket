@@ -42,7 +42,7 @@ function harness(body,options={}){
   calls.reads.push(url);
   if(url.startsWith("extra_support_messages?"))return [...history].reverse().map(x=>({...x}));
   if(url.startsWith("extra_messenger_ai_state?"))return [{...state}];
-  if(url.startsWith("extra_messenger_ai_outbox?"))return (options.recorded||[]).map(body=>({body}));
+  if(url.startsWith("extra_messenger_ai_outbox?"))return (options.recorded||[]).map(row=>typeof row==="string"?{body:row,state:"sent"}:row).filter(row=>!url.includes("state=eq.sent")||row.state==="sent");
   if(url.startsWith("extra_support_chats?"))return [chat];
   if(url.startsWith("extra_messenger_ai_outcomes?"))return [];
   throw Error("Unexpected database read "+url);
@@ -160,7 +160,13 @@ test("status tool checks durable claim even when current state order is missing"
  const h=harness("Gửi lại mã QR",{state:{current_order_code:null},recorded:[policy.paymentVerificationReply(ORDER)]});await h.run();
  assert.equal(h.calls.model,1);assert.deepEqual(h.calls.sent.map(x=>x.type),["text"]);assert.match(h.calls.sent[0].body,/chưa chuyển thêm/);
  const scoped=h.calls.reads.find(x=>x.startsWith("extra_messenger_ai_outbox?"));
- assert.ok(scoped.includes("chat_id=eq."+chat.id));assert.ok(scoped.includes("order_code=eq."+CODE));assert.ok(scoped.includes("purpose=eq.reply&state=eq.sent"));
+ assert.ok(scoped.includes("chat_id=eq."+chat.id));assert.ok(scoped.includes("order_code=eq."+CODE));assert.ok(scoped.includes("purpose=eq.reply"));assert.ok(!scoped.includes("state="));
+});
+test("failed or uncertain verification acknowledgement preserves claim after state reset",async()=>{
+ for(const state of ["failed","uncertain"]){
+  const h=harness("Gửi lại mã QR",{state:{reason:null},history:[{...paymentTurn,body:"Dạ vâng."},customer("Gửi lại mã QR")],recorded:[{body:policy.paymentVerificationReply(ORDER),state}]});await h.run();
+  assert.deepEqual(h.calls.sent.map(x=>x.type),["text"],state);assert.match(h.calls.sent[0].body,/chưa chuyển thêm/);assert.equal(h.calls.model,0);assert.equal(h.calls.booking,0);assert.equal(h.calls.tickets,0);
+ }
 });
 test("mismatched receipt never marks paid or creates another order",async()=>{
  const h=harness("[Khách gửi ảnh; chưa đọc nội dung ảnh.]",{recognition:{reading:{kind:"transfer_receipt",amount:1,reference:OTHER}}});await h.run();

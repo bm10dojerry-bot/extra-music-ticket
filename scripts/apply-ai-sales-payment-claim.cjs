@@ -6,7 +6,8 @@ function transformWorker(source){
  let w=replace(source,'import "server-only";','import "server-only";\n'+imports);
  w=replace(w,'async function handleInbound(job:AiJob,chat:AiChat){',`async function recordedPaymentClaim(chatId:string,code:string,messages:Message[],state:AiState|undefined){
   if(hasUnverifiedPaymentClaim(messages,code,state))return true;
-  const rows=await staffDb("extra_messenger_ai_outbox?chat_id=eq."+chatId+"&order_code=eq."+code+"&purpose=eq.reply&state=eq.sent&body=like."+encodeURIComponent("*chưa chuyển thêm hoặc đặt lại đơn*")+"&select=body&limit=1") as {body:string}[];
+  // This persisted template records the detected claim, not delivery success or payment authority.
+  const rows=await staffDb("extra_messenger_ai_outbox?chat_id=eq."+chatId+"&order_code=eq."+code+"&purpose=eq.reply&body=like."+encodeURIComponent("*chưa chuyển thêm hoặc đặt lại đơn*")+"&select=body&limit=1") as {body:string}[];
   return rows.some(row=>isPaymentVerificationMessage(row.body,code));
 }
 async function respondToPaymentClaim(job:AiJob,chat:AiChat,code:string|null){
