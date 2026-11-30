@@ -75,11 +75,14 @@ export default function AiSalesDashboard(){
     requestId.current++;
     try{
       const response=await fetch("/api/admin/ai-sales",{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify(action)});
-      const result=await response.json().catch(()=>null) as {error?:string}|null;
+      const result=await response.json().catch(()=>null) as {error?:string;mode?:"ai"|"manual";paused?:boolean;inFlight?:boolean}|null;
       if(!response.ok)throw Error(result?.error||"Chưa cập nhật được chế độ AI. Vui lòng thử lại.");
       if(mounted.current){
         if(action.action==="connect_ad_referrals")setNotice("Meta đã xác nhận kết nối nguồn quảng cáo cho ứng dụng và fanpage 1 EXTRA.");
-        else setNotice(action.action==="set_enabled"?(action.enabled?"Đã bật AI tiếp nhận khách từ Fanpage.":"Đã tạm dừng AI trả lời tự động."):(action.mode==="manual"?"Đã chuyển cuộc trò chuyện sang tư vấn thủ công.":"Đã giao lại cuộc trò chuyện cho AI."));
+        else if(action.action==="set_mode")setNotice(action.mode==="manual"
+          ? "Đã tạm dừng AI riêng cuộc trò chuyện này."+(result?.inFlight?" Có tin đã bắt đầu gửi trước khi tạm dừng; hệ thống đang ghi nhận kết quả.":" Anh/chị có thể tiếp quản thủ công.")
+          : "Đã giao lại cuộc trò chuyện cho AI.");
+        else setNotice(action.enabled?"Đã bật AI tiếp nhận khách từ Fanpage.":"Đã tạm dừng AI trả lời tự động.");
         await refresh();
       }
     }catch(cause){
@@ -138,7 +141,7 @@ export default function AiSalesDashboard(){
           <div className={styles.rowActions}>
             <a className={styles.secondary} href={"/admin?section=support-chats&chatId="+encodeURIComponent(conversation.id)}>Xem hội thoại</a>
             {conversation.orderCode&&conversation.status==="successful"?<a className={styles.quiet} href={"/admin?section=tickets&orderCode="+encodeURIComponent(conversation.orderCode)}>Tra cứu đơn</a>:null}
-            {!isResult(conversation)?<button type="button" className={styles.quiet} disabled={Boolean(busy)||conversation.mode==="manual"&&!active} onClick={()=>void change({action:"set_mode",chatId:conversation.id,mode:conversation.mode==="ai"?"manual":"ai"})}>{busy===conversation.id?"Đang chuyển…":conversation.mode==="ai"?"Tiếp quản thủ công":"Giao lại cho AI"}</button>:null}
+            <button type="button" className={styles.quiet} disabled={Boolean(busy)||conversation.mode==="manual"&&!active} onClick={()=>void change({action:"set_mode",chatId:conversation.id,mode:conversation.mode==="ai"?"manual":"ai"})}>{busy===conversation.id?"Đang chuyển…":conversation.mode==="ai"?"Tạm dừng AI cuộc chat":"Giao lại cho AI"}</button>
           </div>
         </article>)}
       </div>}
