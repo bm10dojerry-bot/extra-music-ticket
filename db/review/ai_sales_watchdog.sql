@@ -13,7 +13,7 @@ WITH chats AS (
  FROM public.extra_support_chats c JOIN public.extra_messenger_ai_settings s ON s.page_id=c.messenger_page_id
  WHERE c.channel='messenger' AND c.messenger_page_id=p_page_id AND (p_chat_id IS NULL OR c.id=p_chat_id)
 ), orders AS (
- SELECT c.id AS cid,c.customer_name,c.ai_admin_paused OR c.ai_mode IS DISTINCT FROM 'auto' OR NOT c.page_enabled OR c.status IS DISTINCT FROM 'open' AS paused,
+ SELECT c.id AS cid,coalesce(c.customer_name,'Khách Messenger') AS customer_name,c.ai_admin_paused OR c.ai_mode IS DISTINCT FROM 'auto' OR NOT c.page_enabled OR c.status IS DISTINCT FROM 'open' AS paused,
  o.code,o.status,o.created_at,o.paid_at,o.email_status,o.email_sent_at,
  CASE WHEN o.status='paid' THEN public.extra_messenger_ai_paid_delivery_ready(c.id,o.code) ELSE false END AS tickets_ready,
  EXISTS(SELECT 1 FROM public.extra_messenger_ai_outbox b WHERE b.chat_id=c.id AND b.order_code=o.code
@@ -43,7 +43,7 @@ WITH chats AS (
  ELSE 'Đơn đã tạo quá 3 phút nhưng chưa có xác nhận gửi QR hoặc đường dẫn thanh toán.' END,2
  FROM orders o WHERE o.status IN ('pending','expired') AND NOT o.payment_sent
 ), waiting AS (
- SELECT 'watchdog:wait:'||c.id::text||':'||m.id::text AS issue_key,c.id AS chat_id,c.customer_name,NULL::text AS order_code,m.id AS source_message_id,
+ SELECT 'watchdog:wait:'||c.id::text||':'||m.id::text AS issue_key,c.id AS chat_id,coalesce(c.customer_name,'Khách Messenger') AS customer_name,NULL::text AS order_code,m.id AS source_message_id,
  'wait'::text AS kind,first_message.waiting_since AS since_at,false AS paused,
  'Khách đã chờ phản hồi trên 3 phút, chưa ghi nhận tin trả lời mới.'::text AS reason,3 AS priority
  FROM chats c

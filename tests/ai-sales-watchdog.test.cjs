@@ -43,12 +43,12 @@ test("watchdog paid recovery skips only email, leaves original delivery and paym
  const f=ast.statements.find(n=>ts.isFunctionDeclaration(n)&&n.name?.text==="handlePaid");assert.ok(f);
  const s=f.getText(ast);
  assert.match(s,/job\.kind==="paid_ticket"&&job\.watchdog_messenger_only===true/);
- assert.match(s,/getAiOrderStatus\(chat.id,code\)/);assert.match(s,/getAiPaidTicketDelivery\(chat.id,code\)/);
+ assert.match(s,/getAiOrderStatus\(chat.id,code\)/);assert.match(s,/getAiPaidTicketDelivery\(chat\.id,code(?:,|\))/);
  assert.match(s,/order.status!=="paid"/);assert.match(s,/sendAiSalesMessage\(job,chat,\{purpose:"ticket"/);
  const compiled=ts.transpileModule(s+";module.exports={handlePaid};",{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}}).outputText;
  return (async()=>{for(const only of [false,true]){
-  const calls=[],mod={exports:{}};const guard=async()=>{},staffDb=async()=>[],getAiOrderStatus=async()=>({status:"paid"}),deliverTickets=async()=>calls.push("email"),getAiPaidTicketDelivery=async()=>({message:"verified",emailStatus:"queued"}),withinMessengerReplyWindow=()=>true,sendAiSalesMessage=async()=>calls.push("messenger"),aiRpc=async()=>({outcome:"recorded"});
-  new Function("module","guard","staffDb","getAiOrderStatus","deliverTickets","getAiPaidTicketDelivery","withinMessengerReplyWindow","sendAiSalesMessage","aiRpc",compiled)(mod,guard,staffDb,getAiOrderStatus,deliverTickets,getAiPaidTicketDelivery,withinMessengerReplyWindow,sendAiSalesMessage,aiRpc);
+  const calls=[],mod={exports:{}};const guard=async()=>{},staffDb=async()=>[],getAiOrderStatus=async()=>({status:"paid"}),deliverTickets=async()=>calls.push("email"),getAiPaidTicketDelivery=async()=>({message:"verified",emailStatus:"queued"}),withinMessengerReplyWindow=()=>true,sendAiSalesMessage=async()=>calls.push("messenger"),aiRpc=async()=>({outcome:"recorded"}),extraPaymentAddress=()=>"mình",extraTicketAddressHistory=async()=>[];
+  new Function("module","guard","staffDb","getAiOrderStatus","deliverTickets","getAiPaidTicketDelivery","withinMessengerReplyWindow","sendAiSalesMessage","aiRpc","extraPaymentAddress","extraTicketAddressHistory",compiled)(mod,guard,staffDb,getAiOrderStatus,deliverTickets,getAiPaidTicketDelivery,withinMessengerReplyWindow,sendAiSalesMessage,aiRpc,extraPaymentAddress,extraTicketAddressHistory);
   await mod.exports.handlePaid({kind:"paid_ticket",watchdog_messenger_only:only},{id:chat,last_customer_at:"now"},order);assert.deepEqual(calls,only?["messenger"]:["email","messenger"]);
  }})();
 });
