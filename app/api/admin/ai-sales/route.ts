@@ -57,6 +57,7 @@ export async function PATCH(req:NextRequest){
  if(!await requireRole(["admin"]))return reply({error:"Chỉ Admin được điều khiển AI bán vé."},403);
  if(Number(req.headers.get("content-length")||0)>3000)return reply({error:"Yêu cầu quá dài."},413);
  const input=await req.json().catch(()=>null);
+ let modeResult:{mode:"ai"|"manual";paused:boolean;inFlight:boolean}|undefined;
  try{
   const pageId=getMessengerConfig()?.pageId;if(!pageId)return reply({error:"Messenger chưa sẵn sàng."},503);
   if(input?.action==="connect_ad_referrals"){
@@ -78,10 +79,12 @@ export async function PATCH(req:NextRequest){
    }
    const chats=await staffDb("extra_support_chats?id=eq."+input.chatId+"&channel=eq.messenger&messenger_page_id=eq."+pageId+"&select=id&limit=1") as {id:string}[];
    if(!chats.length)return reply({error:"Không tìm thấy cuộc trò chuyện thuộc Fanpage đang kết nối."},404);
-   const result=await aiRpc("set_mode",{p_chat_id:input.chatId,p_mode:input.mode==="ai"?"auto":"manual"});
+   const result=await aiRpc<{outcome:string;mode?:string;paused?:boolean;in_flight?:boolean}>("admin_set_mode",{p_page_id:pageId,p_chat_id:input.chatId,p_mode:input.mode==="ai"?"auto":"manual"});
    if(!["updated","configured"].includes(result.outcome))return reply({error:"Chưa thay đổi được người phụ trách cuộc trò chuyện."},409);
+   if(result.mode!==(input.mode==="ai"?"auto":"manual"))return reply({error:"Chưa xác minh được trạng thái AI của cuộc trò chuyện."},409);
+   modeResult={mode:input.mode,paused:result.paused===true,inFlight:result.in_flight===true};
   }else return reply({error:"Yêu cầu không hợp lệ."},400);
   after(async()=>{try{await runAiSalesQueue({maxJobs:3});await sendAiSalesOwnerNotifications()}catch{console.warn("[ai-sales] Admin follow-up deferred")}});
-  return reply({ok:true});
+  return reply({ok:true,...modeResult});
  }catch{console.warn("[ai-sales] Admin change unavailable");return reply({error:"Chưa cập nhật được AI bán vé. Vui lòng thử lại."},503);}
 }
