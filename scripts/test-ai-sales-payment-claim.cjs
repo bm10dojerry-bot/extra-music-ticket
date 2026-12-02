@@ -18,12 +18,13 @@ const worker=generated("lib/ai-sales.ts",transform.transformWorker),timeout=gene
 const CODE="EX0123456789ABCDEF",OTHER="EXFFFFFFFFFFFFFFFF";
 const QR="https://img.vietqr.io/image/ACB-123456789-compact2.png?amount=1796000&addInfo="+CODE+"&accountName=FIXTURE";
 const ORDER={code:CODE,status:"pending",showId:"fixture-show",venueId:"ccc",seats:["C01","C02","C03","C04"],amount:1796000,expiresAt:"2099-12-26T12:00:00Z",payment:{bank:"ACB",account:"123456789",holder:"FIXTURE",qr:QR}};
-const chat={id:"fixture-chat",customer_name:"Fixture",channel:"messenger",messenger_page_id:"1223940670813189",messenger_psid:"1234567890",last_customer_at:"2026-11-30T12:00:00Z",ai_mode:"auto",status:"open"};
-const job={id:"fixture-job",chat_id:chat.id,kind:"inbound",source_message_id:10,lease_token:"fixture-lease",attempts:1,max_attempts:4};
+const baseChat={id:"fixture-chat",customer_name:"Fixture",channel:"messenger",messenger_page_id:"1223940670813189",messenger_psid:"1234567890",last_customer_at:"2026-11-30T12:00:00Z",ai_mode:"auto",status:"open"};
+const job={id:"fixture-job",chat_id:baseChat.id,kind:"inbound",source_message_id:10,lease_token:"fixture-lease",attempts:1,max_attempts:4};
 const stamp="2026-11-30T12:00:00Z";
 const paymentTurn={id:1,sender:"staff",staff_name:"EXTRA AI",body:"Mã đơn: "+CODE+"\nNội dung chuyển khoản: "+CODE,created_at:stamp};
 const customer=(body,id=10)=>({id,sender:"customer",staff_name:null,body,created_at:stamp});
 function harness(body,options={}){
+ const chat={...baseChat,...options.chat};
  const calls={sent:[],rpc:[],reads:[],model:0,recognition:0,booking:0,tickets:0,orderReads:0};
  const history=options.history||[paymentTurn,customer(body)];
  const state={status:"awaiting_payment",summary:null,reason:null,current_order_code:CODE,...options.state};
@@ -33,6 +34,7 @@ function harness(body,options={}){
   if(url.startsWith("rpc/")){
    const params=JSON.parse(init.body),name=url.slice("rpc/extra_messenger_ai_".length);calls.rpc.push({name,...params});
    if(name==="guard"){guardCount++;return {outcome:guardCount===options.guardFailAt?"stopped":"ok"};}
+   if(name==="begin_send"&&options.seen?.has(params.p_dedupe_key))return {outcome:"already_sent"};
    if(name==="begin_send")return {outcome:"send",outbox_id:"fixture-outbox-"+calls.rpc.length,send_token:"fixture-send"};
    if(name==="finish_send")return {outcome:params.p_result};
    if(name==="set_state"){Object.assign(state,{status:params.p_status,reason:params.p_reason,current_order_code:params.p_order_code});return {outcome:"updated"};}
@@ -60,6 +62,7 @@ function harness(body,options={}){
  };
  const mocks={
   "./ai-sales-payment-claim":policy,
+  "./messenger-payment-link":{messengerPaymentLink:async(chatId,code)=>{assert.equal(chatId,chat.id);assert.equal(code,CODE);return "https://iextra.net/thanh-toan.html#fixture";}},
   "./staff-auth":{staffDb},
   "./ai-sales-checkout":checkout,
   "./facebook-messenger":{getMessengerConfig:()=>({pageId:chat.messenger_page_id}),getMessengerGraphConfig:async()=>null,MessengerSendError:class extends Error{},sendMessengerPageMessage:async(_psid,body)=>{calls.sent.push({type:"text",body});return {messageId:"m_fixture"};},sendMessengerPageImage:async(_psid,url)=>{calls.sent.push({type:"image",url});return {messageId:"m_fixture_image"};}},
@@ -117,10 +120,10 @@ test("pending plain status check sends status only",async()=>{
 });
 test("explicit resend on unclaimed pending order sends canonical text and QR",async()=>{
  const h=harness("Gửi lại mã QR giúp anh");await h.run();
- assert.deepEqual(h.calls.sent.map(x=>x.type),["text","image"]);assert.equal(h.calls.sent[1].url,QR);assert.equal(h.calls.booking,0);
+ assert.deepEqual(h.calls.sent.map(x=>x.type),["text","image","text"]);assert.equal(h.calls.sent[1].url,QR);assert.equal(h.calls.booking,0);
 });
 test("negative payment assertion still allows explicitly requested QR",async()=>{
- const h=harness("Chưa chuyển tiền, gửi lại QR nhé");await h.run();assert.deepEqual(h.calls.sent.map(x=>x.type),["text","image"]);
+ const h=harness("Chưa chuyển tiền, gửi lại QR nhé");await h.run();assert.deepEqual(h.calls.sent.map(x=>x.type),["text","image","text"]);
 });
 test("simultaneous paid claim and QR request never asks to pay again",async()=>{
  const h=harness("Đã chuyển rồi, gửi lại QR");await h.run();assert.deepEqual(h.calls.sent.map(x=>x.type),["text"]);assert.equal(h.calls.model,0);
@@ -140,7 +143,7 @@ test("expired historical claim survives follow-up OK",async()=>{
 test("old unrelated order claim does not taint current order",async()=>{
  const old={...paymentTurn,id:0,body:paymentTurn.body.replaceAll(CODE,OTHER)};
  const h=harness("Gửi lại QR",{history:[old,customer("đã ck",1),{...paymentTurn,id:2},customer("Gửi lại QR")]});await h.run();
- assert.deepEqual(h.calls.sent.map(x=>x.type),["text","image"]);
+ assert.deepEqual(h.calls.sent.map(x=>x.type),["text","image","text"]);
 });
 test("paid order with historical claim can answer ordinary questions without repeating tickets",async()=>{
  const h=harness("Show mấy giờ?",{order:{status:"paid"},modelAction:"reply",history:[paymentTurn,customer("đã ck",2),customer("Show mấy giờ?")]});await h.run();
@@ -161,7 +164,7 @@ test("status tool checks durable claim even when current state order is missing"
  const h=harness("Gửi lại mã QR",{state:{current_order_code:null},recorded:[policy.paymentVerificationReply(ORDER)]});await h.run();
  assert.equal(h.calls.model,1);assert.deepEqual(h.calls.sent.map(x=>x.type),["text"]);assert.match(h.calls.sent[0].body,/chưa chuyển thêm/);
  const scoped=h.calls.reads.find(x=>x.startsWith("extra_messenger_ai_outbox?"));
- assert.ok(scoped.includes("chat_id=eq."+chat.id));assert.ok(scoped.includes("order_code=eq."+CODE));assert.ok(scoped.includes("purpose=eq.reply"));assert.ok(!scoped.includes("state="));
+ assert.ok(scoped.includes("chat_id=eq."+baseChat.id));assert.ok(scoped.includes("order_code=eq."+CODE));assert.ok(scoped.includes("purpose=eq.reply"));assert.ok(!scoped.includes("state="));
 });
 test("failed or uncertain verification acknowledgement preserves claim after state reset",async()=>{
  for(const state of ["failed","uncertain"]){
@@ -193,4 +196,21 @@ test("pause after QR order reread sends no image and is known unsent",async()=>{
 });
 test("manual timeout handles colloquial charged claim without model or QR",async()=>{
  const h=harness("Tk trừ tiền r đấy e");const plan=await h.plan();assert.match(plan.body,/chưa chuyển thêm/);assert.equal(plan.image,undefined);assert.equal(h.calls.model,0);
+});
+
+test("each sales Page sends the payment link after the QR, including after resuming an acknowledged image",async()=>{
+ const action={purpose:"payment",body:"VERIFIED_PAYMENT "+QR,orderCode:CODE};
+ for(const pageId of ["1223940670813189","872878119252348"]){
+  const opts={chat:{messenger_page_id:pageId}};
+  const h=harness("fixture",opts);await h.sendQr(action);
+  assert.deepEqual(h.calls.sent.map(x=>x.type),["image","text"]);
+  assert.equal(h.calls.sent[1].body,"Xem QR và thời gian còn lại\nhttps://iextra.net/thanh-toan.html#fixture");
+  const keys=h.calls.rpc.filter(x=>x.name==="begin_send").map(x=>x.p_dedupe_key);
+  assert.deepEqual(keys,[job.id+":payment_qr:0",job.id+":payment_link:0"]);
+  const resumed=harness("fixture",{...opts,seen:new Set([keys[0]])});await resumed.sendQr(action);
+  assert.deepEqual(resumed.calls.sent,[h.calls.sent[1]]);
+  const done=harness("fixture",{...opts,seen:new Set(keys)});await done.sendQr(action);assert.equal(done.calls.sent.length,0);
+  const changed=harness("fixture",{...opts,orderAtRead:n=>n>=3?{status:"paid"}:{}});await changed.sendQr(action);
+  assert.deepEqual(changed.calls.sent.map(x=>x.type),["image"]);
+ }
 });

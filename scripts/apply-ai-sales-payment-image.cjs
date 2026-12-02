@@ -1,5 +1,74 @@
 "use strict";const fs=require("node:fs"),a=require("node:assert/strict"),ts=require("typescript"),crypto=require("node:crypto"),os=require("node:os"),path=require("node:path");
-const wf="lib/ai-sales.ts",cf="lib/ai-sales-checkout.ts",mf="lib/facebook-messenger.ts",helper="\ntype ExtraPaymentAddress=\"anh\"|\"chị\"|\"mình\";\nfunction extraPaymentAddress(history:readonly {sender:string;body:string}[]):ExtraPaymentAddress{\n for(const m of history){\n  if(m.sender!==\"customer\")continue;\n  const s=m.body.normalize(\"NFD\").replace(/[\\u0300-\\u036f]/g,\"\").replace(/[đĐ]/g,\"d\").toLowerCase().replace(/[^a-z0-9 ]+/g,\" \").trim();\n  const male=/(?:^|\\s)(?:anh\\s+(?:di|muon|chon|dat|mua|lay|xin|xac nhan|dong y|can|co|gui|hoi|thich|se|dang)|(?:cho|giup|bao)\\s+anh)(?:\\s|$)/.test(s);\n  const female=/(?:^|\\s)(?:chi\\s+(?:di|muon|chon|dat|mua|lay|xin|xac nhan|dong y|can|co|gui|hoi|thich|se|dang)|(?:cho|giup|bao)\\s+chi)(?:\\s|$)/.test(s);\n  if(male!==female)return male?\"anh\":\"chị\";\n }\n return \"mình\";\n}\nfunction extraVerifiedQr(order:AiSalesOrder|null,body:string,now=Date.now()):string|null{\n if(!order||order.status!==\"pending\"||!order.payment||!Number.isSafeInteger(order.amount)||order.amount<=0||!Number.isFinite(Date.parse(order.expiresAt))||Date.parse(order.expiresAt)<=now)return null;\n if(!/^EX[0-9A-F]{16}$/.test(order.code)||!body.includes(order.payment.qr))return null;\n try{\n  const url=new URL(order.payment.qr);\n  if(url.origin!==\"https://img.vietqr.io\"||url.username||url.password||url.hash||!/^\\/image\\/[A-Za-z0-9]+-[0-9]+-[A-Za-z0-9_-]+\\.png$/.test(url.pathname))return null;\n  const [bank,account]=url.pathname.slice(7).split(\"-\");\n  if(bank.toUpperCase()!==order.payment.bank.trim().toUpperCase()||account!==order.payment.account.trim())return null;\n  if(url.searchParams.getAll(\"amount\").length!==1||url.searchParams.get(\"amount\")!==String(order.amount)||url.searchParams.getAll(\"addInfo\").length!==1||url.searchParams.get(\"addInfo\")!==order.code)return null;\n  if([...url.searchParams.keys()].some(key=>![\"amount\",\"addInfo\",\"accountName\"].includes(key)))return null;\n  return order.payment.qr;\n }catch{return null;}\n}\nasync function extraSendPaymentQr(job:AiJob,chat:AiChat,action:Action):Promise<void>{\n if(action.purpose!==\"payment\"||!action.orderCode||!withinMessengerReplyWindow(chat.last_customer_at))return;\n try{\n  const order=await getAiOrderStatus(chat.id,action.orderCode);\n  const qr=extraVerifiedQr(order,action.body);\n  if(!qr||order?.code!==action.orderCode)return;\n  const begin=await aiRpc<{outcome:string;outbox_id?:string;send_token?:string}>(\"begin_send\",{\n   p_job_id:job.id,p_lease_token:job.lease_token,p_dedupe_key:job.id+\":payment_qr:0\",\n   p_body:\"[Ảnh QR thanh toán đính kèm cho đơn \"+action.orderCode+\"]\",p_purpose:\"reply\",p_quote_id:null,p_order_code:action.orderCode,\n  });\n  if(begin.outcome!==\"send\"||!begin.outbox_id||!begin.send_token)return;\n  const finish=async(result:\"sent\"|\"failed\"|\"uncertain\",mid:string|null,reason:string|null)=>aiRpc(\"finish_send\",{p_outbox_id:begin.outbox_id,p_send_token:begin.send_token,p_result:result,p_external_message_id:mid,p_error:reason});\n  let acknowledgement:{messageId:string};\n  try{\n   // Recheck the linked order after claiming the image, before contacting Meta.\n   const current=await getAiOrderStatus(chat.id,action.orderCode);\n   if(extraVerifiedQr(current,action.body)!==qr){await finish(\"failed\",null,\"Đơn không còn chờ thanh toán; không gửi ảnh QR.\").catch(()=>{});return;}\n   acknowledgement=await sendMessengerPageImage(chat.messenger_psid,qr);\n  }catch(error){\n   const knownRejected=error instanceof MessengerSendError&&!error.ambiguous;\n   await finish(knownRejected?\"failed\":\"uncertain\",null,knownRejected?\"Facebook từ chối ảnh QR; đường dẫn dự phòng đã gửi.\":\"Chưa xác định kết quả gửi ảnh QR; không gửi lặp. Đường dẫn dự phòng đã gửi.\").catch(()=>{});\n   return;\n  }\n  const done=await finish(\"sent\",acknowledgement.messageId,null);\n  if(done.outcome!==\"sent\"&&done.outcome!==\"already_sent\")console.warn(\"[ai-sales] QR image acknowledgement not recorded; no retry\");\n }catch{console.warn(\"[ai-sales] QR attachment unavailable; payment text fallback retained\");}\n}\n";
+const wf="lib/ai-sales.ts",cf="lib/ai-sales-checkout.ts",mf="lib/facebook-messenger.ts",helper=String.raw`
+type ExtraPaymentAddress="anh"|"chị"|"mình";
+function extraPaymentAddress(history:readonly {sender:string;body:string}[]):ExtraPaymentAddress{
+ for(const m of history){
+  if(m.sender!=="customer")continue;
+  const s=m.body.normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[đĐ]/g,"d").toLowerCase().replace(/[^a-z0-9 ]+/g," ").trim();
+  const male=/(?:^|\s)(?:anh\s+(?:di|muon|chon|dat|mua|lay|xin|xac nhan|dong y|can|co|gui|hoi|thich|se|dang)|(?:cho|giup|bao)\s+anh)(?:\s|$)/.test(s);
+  const female=/(?:^|\s)(?:chi\s+(?:di|muon|chon|dat|mua|lay|xin|xac nhan|dong y|can|co|gui|hoi|thich|se|dang)|(?:cho|giup|bao)\s+chi)(?:\s|$)/.test(s);
+  if(male!==female)return male?"anh":"chị";
+ }
+ return "mình";
+}
+function extraVerifiedQr(order:AiSalesOrder|null,body:string,now=Date.now()):string|null{
+ if(!order||order.status!=="pending"||!order.payment||!Number.isSafeInteger(order.amount)||order.amount<=0||!Number.isFinite(Date.parse(order.expiresAt))||Date.parse(order.expiresAt)<=now)return null;
+ if(!/^EX[0-9A-F]{16}$/.test(order.code)||!body.includes(order.payment.qr))return null;
+ try{
+  const url=new URL(order.payment.qr);
+  if(url.origin!=="https://img.vietqr.io"||url.username||url.password||url.hash||!/^\/image\/[A-Za-z0-9]+-[0-9]+-[A-Za-z0-9_-]+\.png$/.test(url.pathname))return null;
+  const [bank,account]=url.pathname.slice(7).split("-");
+  if(bank.toUpperCase()!==order.payment.bank.trim().toUpperCase()||account!==order.payment.account.trim())return null;
+  if(url.searchParams.getAll("amount").length!==1||url.searchParams.get("amount")!==String(order.amount)||url.searchParams.getAll("addInfo").length!==1||url.searchParams.get("addInfo")!==order.code)return null;
+  if([...url.searchParams.keys()].some(key=>!["amount","addInfo","accountName"].includes(key)))return null;
+  return order.payment.qr;
+ }catch{return null;}
+}
+async function extraSendPaymentQr(job:AiJob,chat:AiChat,action:Action):Promise<void>{
+ if(action.purpose!=="payment"||!action.orderCode||!withinMessengerReplyWindow(chat.last_customer_at))return;
+ const code=action.orderCode;
+ try{
+  const order=await getAiOrderStatus(chat.id,code);
+  const qr=extraVerifiedQr(order,action.body);
+  if(!qr||order?.code!==code)return;
+  for(const part of ["image","link"] as const){
+   const image=part==="image";
+   const begin=await aiRpc<{outcome:string;outbox_id?:string;send_token?:string}>("begin_send",{
+    p_job_id:job.id,p_lease_token:job.lease_token,p_dedupe_key:job.id+(image?":payment_qr:0":":payment_link:0"),
+    p_body:image?"[Ảnh QR thanh toán đính kèm cho đơn "+code+"]":"[Xem QR và thời gian còn lại · "+code+"]",
+    p_purpose:"reply",p_quote_id:null,p_order_code:code,
+   });
+   if(begin.outcome==="already_sent")continue;
+   if(begin.outcome!=="send"||!begin.outbox_id||!begin.send_token)return;
+   const finish=(result:"sent"|"failed"|"uncertain",mid:string|null,reason:string|null)=>aiRpc("finish_send",{
+    p_outbox_id:begin.outbox_id,p_send_token:begin.send_token,p_result:result,p_external_message_id:mid,p_error:reason,
+   });
+   let acknowledgement:{messageId:string};
+   let contactingMeta=false;
+   try{
+    const current=await getAiOrderStatus(chat.id,code);
+    if(current?.code!==code||extraVerifiedQr(current,action.body)!==qr){
+     await finish("failed",null,"Đơn không còn chờ thanh toán.").catch(()=>{});return;
+    }
+    const url=image?null:await messengerPaymentLink(chat.id,code);
+    if(!image&&!url){await finish("failed",null,"Không còn liên kết thanh toán cho đơn.").catch(()=>{});return;}
+    await guard(job);
+    contactingMeta=true;
+    acknowledgement=image?await sendMessengerPageImage(chat.messenger_psid,qr):
+     await sendMessengerPageMessage(chat.messenger_psid,"Xem QR và thời gian còn lại\n"+url);
+   }catch(error){
+    const rejected=error instanceof MessengerSendError&&!error.ambiguous;
+    await finish(!contactingMeta||rejected?"failed":"uncertain",null,"Chưa hoàn tất gửi thông tin QR.").catch(()=>{});
+    if(error instanceof JobStopped)throw error;
+    if(image&&rejected)continue;
+    return;
+   }
+   const done=await finish("sent",acknowledgement.messageId,null);
+   if(done.outcome!=="sent"&&done.outcome!=="already_sent")return;
+  }
+ }catch(error){if(error instanceof JobStopped)throw error;console.warn("[ai-sales] Payment attachment unavailable; payment text fallback retained");}
+}
+`;
 const parse=(f,s)=>{const x=ts.createSourceFile(f,s,ts.ScriptTarget.Latest,true,ts.ScriptKind.TS);a.equal(x.parseDiagnostics.length,0,f+" parse failed");return x;};
 const hash=s=>crypto.createHash("sha1").update(s).digest("hex");
 const fn=(ast,name)=>{const n=ast.statements.filter(x=>ts.isFunctionDeclaration(x)&&x.name?.text===name&&x.body);a.equal(n.length,1,name);return n[0];};
@@ -37,7 +106,7 @@ function patchWorker(s){
  let calls=0;function walk(n){if(ts.isCallExpression(n)&&ts.isIdentifier(n.expression)&&["renderAiQuoteMessage","renderAiPaymentMessage"].includes(n.expression.text)){a.equal(n.arguments.length,1);const end=n.arguments[0].getEnd();changes.push({start:end,end,text:",extraPaymentAddress(history)"});calls++;}ts.forEachChild(n,walk);}walk(inbound.body);a(calls>=3,"Expected quote and payment call sites");
  const pos=send.body.getEnd()-1;const sendBody=send.body.getText(ast);a(sendBody.includes('finish_send')&&sendBody.includes('Acknowledgement could not be recorded'));
  changes.push({start:pos,end:pos,text:'\n  if(action.purpose==="payment")await extraSendPaymentQr(job,chat,action);\n'});
- const out=edits(s,changes)+"\n"+helper;parse(wf,out);return out;
+ const out='import {messengerPaymentLink} from "./messenger-payment-link";\n'+edits(s,changes)+"\n"+helper;parse(wf,out);return out;
 }
 function testHelper(){
  const h=helper.slice(0,helper.indexOf("async function extraSendPaymentQr"))+"\nmodule.exports={extraPaymentAddress,extraVerifiedQr};";
@@ -50,5 +119,5 @@ function testHelper(){
  }finally{fs.rmSync(dir,{recursive:true,force:true});}
 }
 const w=fs.readFileSync(wf,"utf8"),c=fs.readFileSync(cf,"utf8"),m=fs.readFileSync(mf,"utf8");a.equal(hash(c),"a8d730ed6c5e574ca053905244b583ad4092f613");a.equal(hash(m),"38b5e07bdb7943bb6d24098792284a3b86025736");testHelper();const wm=patchWorker(w),cm=patchCheckout(c),mm=patchMessenger(m);parse(mf,mm);
-a(wm.includes('p_dedupe_key:job.id+":payment_qr:0"'));a(wm.includes('p_order_code:action.orderCode'));a(wm.includes('extraPaymentAddress(history)'));a(mm.includes('type:"image",payload:{url:imageUrl,is_reusable:false}'));a(cm.includes('order.payment.qr'));
+a(wm.includes('image?":payment_qr:0":":payment_link:0"'));a(wm.includes('p_order_code:code'));a(wm.includes('extraPaymentAddress(history)'));a(mm.includes('type:"image",payload:{url:imageUrl,is_reusable:false}'));a(cm.includes('order.payment.qr'));
 fs.writeFileSync(wf,wm);fs.writeFileSync(cf,cm);fs.writeFileSync(mf,mm);console.log("[EXTRA AI Sale] QR image uses linked pending order and existing guarded outbox; original text URL retained as fallback; 12 validation cases passed; quote/payment copy address updated; payment/seat calculation unchanged.");
