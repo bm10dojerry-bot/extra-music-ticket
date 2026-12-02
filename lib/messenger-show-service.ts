@@ -42,7 +42,7 @@ export async function showServiceReply(body:string,history:readonly Turn[],known
  const shows=await listAiSalesShows();
  const memory=salesPreferences(history,shows,known);
  const show=memory.showSelectionUnresolved?undefined:shows.find(x=>x.id===memory.showId);
- const explicitVenue=/\bccc\b/.test(s)?"ccc":/\b(?:san khau lao cai|cam duong|phu thinh)\b/.test(s)?"laocai":undefined;
+ const explicitVenue=/\bthe bell\b/.test(s)?"the-bell":/\bccc\b/.test(s)?"ccc":/\b(?:san khau lao cai|cam duong|phu thinh)\b/.test(s)?"laocai":undefined;
  const routeVenue=venues.find(v=>v.id===(show?.venueId||(!memory.showSelectionUnresolved?explicitVenue:undefined)));
  const needsShow=t.tracks||(t.route&&!routeVenue)||asksPrice;
  const stopSales=/(?:chi tham khao|xem truoc|chua muon dat)/.test(s);

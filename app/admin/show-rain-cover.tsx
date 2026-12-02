@@ -23,7 +23,7 @@ export default function ShowRainCover({show}:{show:string}){
     finally{setBusy(false);}
   }
   return <fieldset style={{margin:"16px 0",padding:14}}><legend>Che mưa cho đêm diễn</legend>
-    {value&&<><p>{({ccc:"CCC Sa Pa",laocai:"Lào Cai",moana:"Moana Sa Pa"} as Record<string,string>)[value.venue]} · {value.date.split("-").reverse().join("/")}. {value.confirmed?"Ban tổ chức đã xác nhận có rạp và căng tăng che mưa.":"Chưa có xác nhận. Khi dự báo có mưa, Messenger sẽ nhắc khách chuẩn bị cho đường đi."}</p>
+    {value&&<><p>{({"the-bell":"The Bell Coffee",ccc:"CCC Sa Pa",laocai:"Lào Cai",moana:"Moana Sa Pa"} as Record<string,string>)[value.venue]} · {value.date.split("-").reverse().join("/")}. {value.confirmed?"Ban tổ chức đã xác nhận có rạp và căng tăng che mưa.":"Chưa có xác nhận. Khi dự báo có mưa, Messenger sẽ nhắc khách chuẩn bị cho đường đi."}</p>
     <button type="button" onClick={()=>void save()} disabled={busy}>{value.confirmed?"Rút xác nhận che mưa":"Xác nhận có rạp và căng tăng che mưa"}</button></>}
     <span role="status">{notice}</span></fieldset>;
 }

@@ -11,7 +11,7 @@ type Show={id:string;artist:string;date:string;time:string;venue:string;status:s
 type Inventory={showId:string;soldSeats:string[];heldSeats:string[];blockedSeats?:string[];soldOut:boolean};
 type Payment={code:string;token:string;amount:number;expiresAt:string;qr:string;bank:string;account:string;holder:string;status:string};
 const money=(n:number)=>new Intl.NumberFormat("vi-VN").format(n)+"đ";
-const venueShortName=(venue:string)=>({ccc:"CCC Sa Pa",moana:"Moana Sa Pa",laocai:"Extra Lào Cai"} as Record<string,string>)[venue]||venue;
+const venueShortName=(venue:string)=>({"the-bell":"The Bell Coffee",ccc:"CCC Sa Pa",moana:"Moana Sa Pa",laocai:"Extra Lào Cai"} as Record<string,string>)[venue]||venue;
 export default function SeatBooking({shows,active=true,onPaid}:{shows:Show[];active?:boolean;onPaid?:()=>void}){
  const [seatRows,setSeatRows]=useState<Record<string,Record<string,number>>>({});const [promotion,setPromotion]=useState("none"),[giftMode,setGiftMode]=useState(false),[giftSeats,setGiftSeats]=useState<string[]>([]);
  const [showId,setShowId]=useState(""),[inventory,setInventory]=useState<Record<string,Inventory>|null>(null),[chosen,setChosen]=useState<string[]>([]);

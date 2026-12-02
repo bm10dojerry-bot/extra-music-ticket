@@ -1,5 +1,5 @@
 import {seatsFor,zoneColors,type Seat} from "./venues";
-type MapVenue="ccc"|"laocai";
+type MapVenue="ccc"|"laocai"|"the-bell";
 type MapSnapshot={seats:Seat[];taken:ReadonlySet<string>;title:string;checkedAt:string;showId?:string;tierLabels?:Record<string,string>};
 type Point={x:number;y:number};
 type Cell=Point&{id:string;row:string;w:number;h:number};
@@ -38,13 +38,13 @@ function vectorLabel(value:string,x:number,y:number,size:number,color="#162032",
  return '<g aria-label="'+esc(value)+'" transform="translate('+x+' '+y+') scale('+scale+')" fill="none" stroke="'+color+'" stroke-width="'+weight+'" stroke-linecap="round" stroke-linejoin="round"><title>'+esc(value)+'</title><g transform="translate('+offset+' 0)">'+paths+'</g></g>';
 }
 export function seatMapGeometry(venue:MapVenue,seats:readonly Seat[],showId=""){
- const W=venue==="ccc"?2400:3600,H=venue==="ccc"?3600:2400;
- const x=(v:number)=>venue==="ccc"?250+(v-10)*24.5:200+(v-7)*36.7;
- const y=(v:number)=>venue==="ccc"?435+(v-6)*33.0:530+(v-16)*22.5;
+ const W=venue!=="laocai"?2400:3600,H=venue!=="laocai"?3600:2400;
+ const x=(v:number)=>venue!=="laocai"?250+(v-10)*24.5:200+(v-7)*36.7;
+ const y=(v:number)=>venue!=="laocai"?435+(v-6)*33.0:530+(v-16)*22.5;
  const rows=[...new Set(seats.map(s=>s.row))].sort();
  const maxRow=Math.max(2,...rows.map(row=>seats.filter(s=>s.row===row).length));
- const w=venue==="ccc"?112:Math.min(66,Math.max(26,Math.floor(2780/maxRow)-4));
- const h=venue==="ccc"?Math.min(maxRow>50?24:50,Math.max(22,Math.floor(2860/(maxRow-1))-7)):76;
+ const w=venue!=="laocai"?112:Math.min(66,Math.max(26,Math.floor(2780/maxRow)-4));
+ const h=venue!=="laocai"?Math.min(maxRow>50?24:50,Math.max(22,Math.floor(2860/(maxRow-1))-7)):76;
  const cells:Cell[]=seats.map(s=>({id:s.id,row:s.row,x:x(s.x),y:y(s.y),w,h}));
  const anchors={left:80,right:W-80,top:300,bottom:H-210};
  // A deterministic layout identifier binds each show and every exact seat coordinate.
@@ -59,7 +59,7 @@ export function renderSeatMapSvg(venue:MapVenue,counts:Record<string,number>={},
  const seats=snapshot?.seats??seatsFor(venue,counts);
  const g=seatMapGeometry(venue,seats,snapshot?.showId??"");
  const {W,H,anchors,reference,rows,cells,w,h}=g;
- const name=venue==="ccc"?"CCC SA PA":"+1 EXTRA LÀO CAI";
+ const name=venue==="the-bell"?"THE BELL COFFEE":venue!=="laocai"?"CCC SA PA":"+1 EXTRA LÀO CAI";
  const size=Math.min(35,h*.62,w/2.45);
  const mapColors:Record<string,string>={...zoneColors,A:"#f6b6be"}; // Pale red avoids confusing pen strokes with the seat fill.
  const labels=cells.map((c,i)=>{
@@ -69,9 +69,9 @@ export function renderSeatMapSvg(venue:MapVenue,counts:Record<string,number>={},
  const rowLabels=rows.map(row=>{
   const cc=cells.filter(c=>c.row===row),a=cc[0],b=cc[cc.length-1];if(!a||!b)return "";
   const tag=(x:number,y:number)=>rect(x-33,y-31,66,62,"#18233b",'rx="9"')+vectorLabel(row,x,y-17,34,"#ffffff","middle",48,1.3);
-  return '<g data-row="'+row+'">'+(venue==="ccc"?tag(a.x,a.y-72)+tag(b.x,b.y+72):tag(a.x-78,a.y)+tag(b.x+78,b.y))+'</g>';
+  return '<g data-row="'+row+'">'+(venue!=="laocai"?tag(a.x,a.y-72)+tag(b.x,b.y+72):tag(a.x-78,a.y)+tag(b.x+78,b.y))+'</g>';
  }).join("");
- const stage=venue==="ccc"?rect(2180,650,150,2450,"#171d31",'rx="24"')+
+ const stage=venue!=="laocai"?rect(2180,650,150,2450,"#171d31",'rx="24"')+
  '<g transform="rotate(90 2255 1875)">'+vectorLabel("SÂN KHẤU",2255,1846,58,"#fff","middle")+'</g>':
  rect(740,395,2120,90,"#171d31",'rx="24"')+vectorLabel("SÂN KHẤU",W/2,418,45,"#fff","middle");
  const markers=[[anchors.left,anchors.top],[anchors.right,anchors.top],[anchors.left,anchors.bottom],[anchors.right,anchors.bottom]].map(([a,b])=>rect(a-18,b-18,36,36,"#ff00ff")).join("");
@@ -118,7 +118,7 @@ export function readSeatMapMarks(rgb:Uint8Array,width:number,height:number):MapM
  const dx=tr.x-tl.x,dy=bl.y-tl.y;
  if(dx<100||dy<100||Math.abs(tr.y-tl.y)>dy*.012||Math.abs(br.y-bl.y)>dy*.012||Math.abs(bl.x-tl.x)>dx*.012||Math.abs(br.x-tr.x)>dx*.012)return null;
  const venue:MapVenue=dx/dy<1.1?"ccc":"laocai";
- const W=venue==="ccc"?2400:3600,H=venue==="ccc"?3600:2400;
+ const W=venue!=="laocai"?2400:3600,H=venue!=="laocai"?3600:2400;
  if(Math.abs((dx/dy)/((W-160)/(H-510))-1)>.05)return null;
  const toPixel=(x:number,y:number)=>({x:tl.x+(x-80)*dx/(W-160),y:tl.y+(y-300)*dy/(H-510)});
  const fromPixel=(x:number,y:number)=>({x:80+(x-tl.x)*(W-160)/dx,y:300+(y-tl.y)*(H-510)/dy});
@@ -142,7 +142,7 @@ export function readSeatMapMarks(rgb:Uint8Array,width:number,height:number):MapM
  return {venue,reference:hash.toString(16).toUpperCase().padStart(8,"0"),points:marks.map(m=>{const a=fromPixel(m.left,m.top),b=fromPixel(m.right,m.bottom);return {...fromPixel(m.x,m.y),w:b.x-a.x,h:b.y-a.y,bounds:{left:a.x,right:b.x,top:a.y,bottom:b.y}};})};
 }
 export function resolveSeatMapMarks(marks:MapMarks,venue:MapVenue,seats:readonly Seat[],showId:string):{ids:string[];needsSelection:boolean}|null{
- if(marks.venue!==venue||!marks.points.length||marks.points.length>20)return null;
+ if((marks.venue!==venue && !(venue==="the-bell"&&marks.venue==="ccc"))||!marks.points.length||marks.points.length>20)return null;
  const g=seatMapGeometry(venue,seats,showId);
  if(marks.reference!==g.reference)return null;
  const found=new Set<string>();let needsSelection=false;

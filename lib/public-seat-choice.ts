@@ -8,7 +8,7 @@ export const directionLabels:Record<ViewDirection,string>={center:"Hướng nhì
 export type PublicInventory={soldSeats:string[];heldSeats:string[];blockedSeats?:string[];soldOut:boolean};
 export type PublicPrices=Record<PublicTier,number|null>;
 export function viewGroups(row:Seat[],venue:VenueId):Record<ViewDirection,Seat[]>{
- const axis=(s:Seat)=>venue==="ccc"?s.y:s.x;
+ const axis=(s:Seat)=>(venue==="ccc"||venue==="the-bell")?s.y:s.x;
  const ordered=[...row].sort((a,b)=>axis(a)-axis(b)||a.number-b.number);
  const centerCount=Math.min(20,ordered.length);
  const first=Math.floor((ordered.length-centerCount)/2);

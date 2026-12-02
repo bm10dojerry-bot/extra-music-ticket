@@ -1,6 +1,7 @@
-export type VenueId = "moana" | "ccc" | "laocai";
+export type VenueId = "the-bell" | "moana" | "ccc" | "laocai";
 export type Seat = { id:string; row:string; number:number; x:number; y:number; zone:string };
 export const venues = [
+  {id:"the-bell" as const,name:"The Bell Coffee",city:"Sa Pa",address:"Cạnh tu viện cổ Tả Phìn, tổ 2 Hàm Rồng, phường Sa Pa, tỉnh Lào Cai",capacity:500,description:"Điểm check-in bên tu viện cổ Tả Phìn mang dấu ấn gần 100 năm. Sân khấu vòm hoa nhìn ra khoảng sân lát đá, với 500 chỗ ngồi."},
   {id:"moana" as const, name:"Moana Sa Pa",city:"Sa Pa",address:"68 Violet, Sa Pa, Lào Cai",capacity:500,description:"385 ghế vòng cung · 115 ghế hàng sau"},
   {id:"ccc" as const,name:"Không gian Văn hóa Sa Pa – CCC",city:"Sa Pa",address:"002 Phan Xi Păng, Sa Pa, Lào Cai",capacity:500,description:"8 hàng A–H · 500 ghế · lối đi giữa và hai lối đi biên · sân khấu bên phải"},
   {id:"laocai" as const,name:"+1 Extra Music Show Lào Cai",city:"Lào Cai",address:"68P Phú Thịnh, Cam Đường, Lào Cai",capacity:600,description:"15 hàng × 40 ghế · lối đi giữa"}
@@ -14,8 +15,8 @@ export function seatsFor(venue:VenueId,counts:Record<string,number>={},showId=""
  const out:Seat[]=[];
  if(venue==="laocai"){
    for(let r=0;r<15;r++)for(let n=1;n<=rowCount(String.fromCharCode(65+r),40);n++){const count=rowCount(String.fromCharCode(65+r),40);const half=Math.ceil(count/2);const x=n<=half?7+(n-1)*39/Math.max(1,half-1):55+(n-half-1)*39/Math.max(1,count-half-1);out.push({id:String.fromCharCode(65+r)+String(n).padStart(2,"0"),row:String.fromCharCode(65+r),number:n,x,y:16+r*4.65,zone:zoneFor(r,15)});}
- } else if(venue==="ccc"){
-   if(showId===cccLegacyShowId){
+ } else if(venue==="ccc" || venue==="the-bell"){
+   if(venue==="ccc" && showId===cccLegacyShowId){
    for(let r=0;r<11;r++)for(let n=1;n<=50;n++){const row=String.fromCharCode(65+r);const count=50;const center=Math.abs(n-(count+1)/2)/Math.max(1,(count-1)/2);const x=10+(10-r)*6.9+4.8*center*center;const y=6+(n-1)*87.22/(count-1);out.push({id:row+String(n).padStart(2,"0"),row,number:n,x,y,zone:zoneFor(r,11)});}
    }else{
     for(let r=0;r<cccRowCounts.length;r++){

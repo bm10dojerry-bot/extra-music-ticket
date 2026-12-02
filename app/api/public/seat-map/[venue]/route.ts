@@ -8,7 +8,7 @@ export const runtime="nodejs";
 export const dynamic="force-dynamic";
 export async function GET(request:Request,{params}:{params:Promise<{venue:string}>}){
  const {venue}=await params;
- if(venue!=="ccc"&&venue!=="laocai")return NextResponse.json({error:"Unknown venue"},{status:404});
+ if(venue!=="the-bell"&&venue!=="ccc"&&venue!=="laocai")return NextResponse.json({error:"Unknown venue"},{status:404});
  try{
   const showId=new URL(request.url).searchParams.get("show");
   let svg:string;

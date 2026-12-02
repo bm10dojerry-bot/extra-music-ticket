@@ -1,4 +1,4 @@
-type MapVenue="ccc"|"laocai";
+type MapVenue="ccc"|"laocai"|"the-bell";
 type Show={id:string;artist:string;date:string;venueId:string;url:string};
 type Message={sender:string;body:string;staff_name?:string|null};
 type Choice={venue:MapVenue;show?:Show};
@@ -24,10 +24,10 @@ function find(text:string,shows:readonly Show[]):Choice|null|"ambiguous"{
  const ccc=has(s,"ccc")||has(s,"khong gian van hoa");
  const lao=has(s,"lao cai")&&!has(s,"sa pa")&&!has(s,"sapa");
  if(ccc&&lao)return "ambiguous";
- const explicit=ccc?"ccc":lao?"laocai":null;
+ const explicit=has(s,"the bell")?"the-bell":ccc?"ccc":lao?"laocai":null;
  if(names.length){
   const venues=[...new Set(names.map(x=>x.venueId))];
-  if(venues.length!==1||!["ccc","laocai"].includes(venues[0])||(explicit&&explicit!==venues[0]))return "ambiguous";
+  if(venues.length!==1||!["ccc","laocai","the-bell"].includes(venues[0])||(explicit&&explicit!==venues[0]))return "ambiguous";
   return {venue:venues[0] as MapVenue,...(names.length===1?{show:names[0]}:{})};
  }
  if(explicit)return {venue:explicit};
@@ -51,12 +51,12 @@ export function selectSeatMap(latest:string,messages:readonly Message[],shows:re
   }
  }
  const owned=available.find(s=>s.id===knownShowId);
- if(owned&&["ccc","laocai"].includes(owned.venueId)&&(!now||now.venue===owned.venueId))return {venue:owned.venueId as MapVenue,show:owned};
+ if(owned&&["ccc","laocai","the-bell"].includes(owned.venueId)&&(!now||now.venue===owned.venueId))return {venue:owned.venueId as MapVenue,show:owned};
  if(now)return now;
  const metadata=find(typeof context==="string"?context:JSON.stringify(context??{}),available);
  return metadata==="ambiguous"?null:metadata;
 }
-export function seatMapVenueName(v:MapVenue){return v==="ccc"?"CCC Sa Pa":"sân khấu +1 Extra Lào Cai";}
+export function seatMapVenueName(v:MapVenue){return v==="the-bell"?"The Bell Coffee":v==="ccc"?"CCC Sa Pa":"sân khấu +1 Extra Lào Cai";}
 export function seatMapCaption(choice:Choice,availability:boolean){
  const intro="Dạ, đây là sơ đồ bố trí ghế "+seatMapVenueName(choice.venue)+" ạ. Ảnh thể hiện các hạng ghế, không thể hiện tình trạng ghế còn trống.";
  if(!availability)return intro;

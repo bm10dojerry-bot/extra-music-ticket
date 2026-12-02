@@ -87,3 +87,5 @@
  }
 }
 @media(prefers-reduced-motion:reduce){.extra-show-hero-actions .extra-show-support-cta{transition:none}}
+
+.bell-location{max-width:1100px;margin:2rem auto;padding:1rem}.bell-location>div{display:grid;grid-template-columns:2fr 1fr;gap:1rem}.bell-location figure{margin:0}.bell-location img{width:100%;height:clamp(100px,22vw,300px);object-fit:cover}.bell-location a{display:inline-block;margin-top:1rem;text-decoration:underline}

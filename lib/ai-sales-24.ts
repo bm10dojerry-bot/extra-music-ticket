@@ -50,7 +50,7 @@ export async function exactSeatDetails(showId:string,ids:readonly string[]){
 }
 export async function verifiedMarkedSeatDetails(showId:string,marks:MapMarks){
  const fresh=await getAiSeatSnapshot(showId);
- if(fresh.show.venueId!=="ccc"&&fresh.show.venueId!=="laocai")return null;
+ if(fresh.show.venueId!=="the-bell"&&fresh.show.venueId!=="ccc"&&fresh.show.venueId!=="laocai")return null;
  const result=resolveSeatMapMarks(marks,fresh.show.venueId,fresh.seats,showId);
  return result?{...seatDetailsFromSnapshot(fresh,result.ids),needsSelection:result.needsSelection}:null;
 }

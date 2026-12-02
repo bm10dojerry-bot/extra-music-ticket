@@ -15,7 +15,7 @@ export async function GET(req:NextRequest){
 export async function POST(req:NextRequest){
   if(!await allowed())return NextResponse.json({error:"Bạn cần quyền quản lý show."},{status:403});
   const input=await req.json().catch(()=>null);
-  if(!valid(input?.show)||typeof input?.confirmed!=="boolean"||typeof input.date!=="string"||!/^\d{4}-\d\d-\d\d$/.test(input.date)||!["ccc","moana","laocai"].includes(input.venue))return NextResponse.json({error:"Thông tin show chưa hợp lệ."},{status:400});
+  if(!valid(input?.show)||typeof input?.confirmed!=="boolean"||typeof input.date!=="string"||!/^\d{4}-\d\d-\d\d$/.test(input.date)||!["ccc","moana","laocai","the-bell"].includes(input.venue))return NextResponse.json({error:"Thông tin show chưa hợp lệ."},{status:400});
   const saved=await staffDb("rpc/extra_set_show_canopy",{method:"POST",body:JSON.stringify({p_show:input.show,p_date:input.date,p_venue:input.venue,p_confirmed:input.confirmed})});
   return saved===true?NextResponse.json({ok:true}):NextResponse.json({error:"Lịch hoặc địa điểm đã thay đổi. Hãy tải lại show."},{status:409});
 }
