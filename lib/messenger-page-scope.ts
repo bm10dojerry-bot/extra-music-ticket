@@ -32,19 +32,26 @@ export async function bellPageIdentityMatches(version: string) {
   }
   const url = new URL("https://graph.facebook.com/" + version + "/me");
   url.searchParams.set("fields", "id");
-  const secret = process.env.META_MESSENGER_APP_SECRET;
-  if (secret) url.searchParams.set("appsecret_proof", createHmac("sha256", secret).update(token).digest("hex"));
-  let matches = false;
-  try {
-    const response = await fetch(url, {
-      headers: {Authorization: "Bearer " + token},
+  const requestIdentity = async () => {
+    const response = await fetch(url.toString(), {
+      headers: {Accept: "application/json", Authorization: "Bearer " + token},
       cache: "no-store", redirect: "error", signal: AbortSignal.timeout(6000)
     });
-    const data = await response.json();
+    return {response, data: await response.json()};
+  };
+  let matches = false;
+  try {
+    let {response, data} = await requestIdentity();
+    const secret = process.env.META_MESSENGER_APP_SECRET;
+    if (!response.ok && secret && /appsecret.proof/i.test(String(data?.error?.message || ""))) {
+      url.searchParams.set("appsecret_proof", createHmac("sha256", secret).update(token).digest("hex"));
+      ({response, data} = await requestIdentity());
+    }
     matches = response.ok && data?.id === bellPageId;
     const status = !response.ok ? "rejected" : matches ? "verified" : "different_identity";
     console.info("[bell-messenger] Page credential", status, response.status,
-      Number(data?.error?.code) || 0, Number(data?.error?.error_subcode) || 0);
+      Number(data?.error?.code) || 0, Number(data?.error?.error_subcode) || 0,
+      response.ok ? "identity" : /appsecret.proof/i.test(String(data?.error?.message || "")) ? "app_proof" : "graph_error");
   } catch {
     console.warn("[bell-messenger] Page identity check unavailable");
   }
