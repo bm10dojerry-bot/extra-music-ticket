@@ -24,6 +24,43 @@ export function bellPageToken() {
 type IdentityCheck = { token: string; version: string; validUntil: number; matches: boolean };
 let lastCheck: IdentityCheck | undefined;
 
+const messengerAppId = "2447629075989535";
+
+function graphFailureCategory(value: unknown) {
+  const message = typeof value === "string" ? value.toLowerCase() : "";
+  for (const [pattern, label] of [
+    [/appsecret.proof/, "app_proof"], [/pages_read_engagement/, "pages_read_engagement"],
+    [/nonexisting field|non-existing field/, "field"], [/unsupported get request/, "unsupported_read"],
+    [/permission|requires.*access/, "permission"], [/version/, "version"], [/parameter/, "parameter"],
+    [/access token/, "token"]
+  ] as const) if (pattern.test(message)) return label;
+  return "graph_error";
+}
+
+async function inspectBellGrant(version: string, token: string, secret: string) {
+  const url = new URL("https://graph.facebook.com/" + version + "/debug_token");
+  url.searchParams.set("input_token", token);
+  const response = await fetch(url.toString(), {
+    headers: {Authorization: "Bearer " + messengerAppId + "|" + secret},
+    cache: "no-store", redirect: "error", signal: AbortSignal.timeout(6000)
+  });
+  const raw = await response.json();
+  const grant = raw?.data;
+  const samePage = String(grant?.profile_id ?? "") === bellPageId;
+  const sameApp = String(grant?.app_id ?? "") === messengerAppId;
+  const pageToken = grant?.type === "PAGE";
+  const scopes = Array.isArray(grant?.scopes) && grant.scopes.includes("pages_messaging");
+  const active = grant?.is_valid === true;
+  const grantScope = Array.isArray(grant?.granular_scopes)
+    ? grant.granular_scopes.find((g: {scope?:string}|null) => g?.scope === "pages_messaging") : undefined;
+  const targeted = grantScope?.target_ids === undefined ||
+    (Array.isArray(grantScope.target_ids) && grantScope.target_ids.some((id: unknown) => String(id) === bellPageId));
+  const matches = response.ok && active && sameApp && pageToken && samePage && scopes && targeted;
+  console.info("[bell-messenger] Grant inspection", {status:response.status, active, sameApp,
+    pageToken, samePage, scopes, targeted, code:Number(raw?.error?.code)||0});
+  return matches;
+}
+
 export async function bellPageIdentityMatches(version: string) {
   const token = bellPageToken();
   if (!token || !/^v[0-9]{1,3}\.[0-9]{1,2}$/.test(version)) return false;
@@ -48,10 +85,13 @@ export async function bellPageIdentityMatches(version: string) {
       ({response, data} = await requestIdentity());
     }
     matches = response.ok && data?.id === bellPageId;
-    const status = !response.ok ? "rejected" : matches ? "verified" : "different_identity";
+    if (!response.ok && data?.error?.code === 100 && secret) {
+      matches = await inspectBellGrant(version, token, secret);
+    }
+    const status = matches ? "verified" : !response.ok ? "rejected" : "different_identity";
     console.info("[bell-messenger] Page credential", status, response.status,
       Number(data?.error?.code) || 0, Number(data?.error?.error_subcode) || 0,
-      response.ok ? "identity" : /appsecret.proof/i.test(String(data?.error?.message || "")) ? "app_proof" : "graph_error");
+      response.ok ? "identity" : graphFailureCategory(data?.error?.message));
   } catch {
     console.warn("[bell-messenger] Page identity check unavailable");
   }
