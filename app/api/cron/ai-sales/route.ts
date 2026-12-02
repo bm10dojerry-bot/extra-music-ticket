@@ -1,4 +1,4 @@
-import {bellPageId,bellPageToken,withMessengerPage} from "../../../../lib/messenger-page-scope";
+import {bellPageId,bellPageToken,bellPageIdentityMatches,withMessengerPage} from "../../../../lib/messenger-page-scope";
 import {deliverVenueChanges} from "../../../../lib/venue-change-notices";
 import {retrySaleDeliveries} from "../../../../lib/ai-sale-delivery-retry";
 import {recoverRecentSeatMapImages} from "../../../../lib/messenger-seat-image-recovery";
@@ -27,7 +27,9 @@ export async function GET(req:NextRequest){
   if(new Date().getUTCMinutes()===0)await purgeShowSignals().catch(()=>console.warn("[ai-sales] Deferred expired media cleanup"));
   const [worker,comments,manualTimeout,recovery]=await Promise.all([runAiSalesQueue({maxJobs:4}),runCommentQueue({maxJobs:1,scan:true}),runAiSalesManualTimeout(),recoverRecentSeatMapImages()]);
   if(recovery.recovered)await runAiSalesQueue({maxJobs:4});
-  if(bellPageToken())await withMessengerPage(bellPageId,()=>runAiSalesQueue({maxJobs:4}));
+  if(bellPageToken() && await bellPageIdentityMatches(process.env.META_MESSENGER_GRAPH_VERSION||"v24.0")){
+   await withMessengerPage(bellPageId,()=>runAiSalesQueue({maxJobs:4}));
+  }
   const dayBefore=worker.enabled&&worker.ready?await runDayBefore():{sent:0};
   const notifications=await sendAiSalesOwnerNotifications();
   const followup=worker.enabled&&worker.ready?await runAiSalesFollowup():{enabled:false,sent:0};
