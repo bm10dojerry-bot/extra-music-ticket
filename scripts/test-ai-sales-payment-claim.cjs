@@ -164,7 +164,7 @@ test("status tool checks durable claim even when current state order is missing"
  const h=harness("Gửi lại mã QR",{state:{current_order_code:null},recorded:[policy.paymentVerificationReply(ORDER)]});await h.run();
  assert.equal(h.calls.model,1);assert.deepEqual(h.calls.sent.map(x=>x.type),["text"]);assert.match(h.calls.sent[0].body,/chưa chuyển thêm/);
  const scoped=h.calls.reads.find(x=>x.startsWith("extra_messenger_ai_outbox?"));
- assert.ok(scoped.includes("chat_id=eq."+chat.id));assert.ok(scoped.includes("order_code=eq."+CODE));assert.ok(scoped.includes("purpose=eq.reply"));assert.ok(!scoped.includes("state="));
+ assert.ok(scoped.includes("chat_id=eq."+baseChat.id));assert.ok(scoped.includes("order_code=eq."+CODE));assert.ok(scoped.includes("purpose=eq.reply"));assert.ok(!scoped.includes("state="));
 });
 test("failed or uncertain verification acknowledgement preserves claim after state reset",async()=>{
  for(const state of ["failed","uncertain"]){
