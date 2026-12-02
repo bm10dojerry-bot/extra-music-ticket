@@ -1,3 +1,4 @@
+import {bellPageId,bellPageToken,withMessengerPage} from "../../../../lib/messenger-page-scope";
 import {NextRequest,NextResponse} from "next/server";
 import {requireRole,staffDb,type Staff} from "../../../../lib/staff-auth";
 import {getMessengerConfig,sendMessengerPageMessage} from "../../../../lib/facebook-messenger";
@@ -82,9 +83,9 @@ export async function POST(req:NextRequest){
    if(!configs)return reply({error:"Messenger API chưa được kết nối với Fanpage. Chưa gửi tin."},503);
    const rec=await staffDb("extra_support_chats?id=eq."+encodeURIComponent(id)+"&select=messenger_page_id,messenger_psid&limit=1") as {messenger_page_id:string|null;messenger_psid:string|null}[];
    const dest=rec[0];
-   if(!dest?.messenger_psid||dest.messenger_page_id!==configs.pageId)return reply({error:"Cuộc chat không thuộc Fanpage được cấp quyền"},409);
+   if(!dest?.messenger_psid||(dest.messenger_page_id!==configs.pageId&&!(dest.messenger_page_id===bellPageId&&bellPageToken())))return reply({error:"Cuộc chat không thuộc Fanpage được cấp quyền"},409);
    // Do not store a staff reply as sent when Meta rejects the outbound message.
-   await sendMessengerPageMessage(dest.messenger_psid,body);
+   await withMessengerPage(dest.messenger_page_id!,()=>sendMessengerPageMessage(dest.messenger_psid!,body));
   }
   const result=await dbRpc<Result>("extra_support_staff_reply",{p_chat_id:id,p_actor_id:dbActor(actor),p_is_manager:manager(actor),p_body:body,p_staff_name:actor.display_name.slice(0,100)});
   if(result.outcome!=="sent")return reply({error:result.outcome==="forbidden"?"Khách đã được giao cho nhân viên khác.":result.outcome==="closed"?"Cuộc trò chuyện đã đóng.":"Không gửi được phản hồi",outcome:result.outcome},outcomeError(result.outcome));
