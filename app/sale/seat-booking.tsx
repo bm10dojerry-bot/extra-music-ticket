@@ -3,7 +3,7 @@ import {ChildFareFields,useChildSeats} from "../child-fare-fields";
 import {seatFare} from "../../lib/show-family-policy";
 import {tierName,posterGifts,hasPoster} from "../../lib/poster-offers";
 import {useEffect,useMemo,useRef,useState} from "react";
-import {seatsFor,type VenueId} from "../../lib/venues";
+import {seatsFor,venues,type VenueId} from "../../lib/venues";
 import TicketLinkActions from "./ticket-link-actions";
 import PublicSeatPicker from "../public-seat-picker";
 import {selectionAvailable,type PublicPrices} from "../../lib/public-seat-choice";
@@ -22,6 +22,17 @@ export default function SeatBooking({shows,active=true,onPaid}:{shows:Show[];act
  const selectedShowId=shows.some(s=>s.id===showId)?showId:(shows[0]?.id||"");
  const show=payment&&reservationShow?reservationShow:shows.find(s=>s.id===selectedShowId),activeShowId=show?.id||"";
  const seats=useMemo(()=>show?seatsFor(show.venue as VenueId,seatRows[show.venue]||{},show.id):[],[show?.venue,show?.id,seatRows]);
+ const bellVenue=show?.venue==="the-bell"?venues.find(v=>v.id==="the-bell"):undefined;
+ const [venueMedia,setVenueMedia]=useState<Record<string,string>>({});
+ useEffect(()=>{
+  if(!bellVenue||!active)return;
+  const controller=new AbortController();
+  fetch("/api/public/media",{cache:"no-store",signal:controller.signal})
+   .then(response=>response.ok?response.json():null)
+   .then(data=>{if(data?.images&&!controller.signal.aborted)setVenueMedia(data.images)})
+   .catch(()=>{});
+  return ()=>controller.abort();
+ },[bellVenue,active]);
  const activeInventory=inventory?.[activeShowId]??null;
  const unavailable=new Set([...(activeInventory?.soldSeats||[]),...(activeInventory?.heldSeats||[]),...(activeInventory?.blockedSeats||[])]);
  const prices:PublicPrices={A:show?.prices?.A??null,B:show?.prices?.B??null,C:show?.prices?.C??null,D:show?.prices?.D??null};
@@ -54,6 +65,14 @@ export default function SeatBooking({shows,active=true,onPaid}:{shows:Show[];act
  async function reserve(e:React.FormEvent){e.preventDefault();if(!show||!canContinue){setError("Vui lòng kiểm tra lại ghế trống và ưu đãi trước khi giữ ghế.");setDetailsStep(false);return;}if(promotion!=="none"&&(chosen.length!==required||giftSeats.length!==giftLimit)){setError("Vui lòng chọn đủ số ghế mua và ghế tặng theo ưu đãi.");return;}setBusy(true);setError("");try{const r=await fetch("/api/staff/sale-reserve",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({showId:show.id,seats:chosen,childSeats:family.children,promotion,giftSeats,name,phone,email})});const d=await r.json();if(!r.ok)throw Error(d.error||"Không giữ được ghế");setReservationShow(show);setPayment(d);const inv=await fetch("/api/public/show-inventory",{cache:"no-store"}).then(x=>x.json());if(inv.available){setSeatRows(inv.seatRows||{});setInventory(Object.fromEntries(inv.inventory.map((x:Inventory)=>[x.showId,x])))}}catch(e){setError(e instanceof Error?e.message:"Lỗi giữ ghế")}finally{setBusy(false)}}
  return <section style={{background:"#1b202b",padding:22,borderRadius:12,marginBottom:20,width:"100%",minWidth:0,maxWidth:"100%",boxSizing:"border-box"}}><h2>Chọn ghế trực tiếp cho khách</h2><p style={{color:"#cbd5e1"}}>Ghế giữ tại đây sẽ đồng bộ ngay với website bán vé. Chỉ xác nhận đã bán khi SePay báo thanh toán thành công.</p>
  <label style={{display:"grid",gridTemplateColumns:"minmax(0,1fr)",gap:6,width:"100%",minWidth:0,maxWidth:600,marginBottom:16}}>Chọn show<select value={activeShowId} disabled={Boolean(payment)} onChange={e=>{setShowId(e.target.value);setDetailsStep(false);setChosen([]);setGiftSeats([]);setPromotion("none");setGiftMode(false);setError("")}} style={{display:"block",width:"100%",minWidth:0,maxWidth:"100%",boxSizing:"border-box",padding:12,borderRadius:7,textOverflow:"ellipsis"}}>{shows.length===0&&!payment&&<option value="">Chưa có show đang mở bán</option>}{payment&&reservationShow&&!shows.some(s=>s.id===reservationShow.id)&&<option value={reservationShow.id}>{reservationShow.artist} · {reservationShow.date.split("-").reverse().join("/")}</option>}{shows.map(s=><option key={s.id} value={s.id}>{s.artist} · {s.date.split("-").reverse().join("/")} · {s.time} · {venueShortName(s.venue)}</option>)}</select></label>
+ {bellVenue&&<aside style={{marginBottom:16}}>
+  <p>{bellVenue.address} · {seats.length} ghế</p>
+  <div style={{display:"flex",flexWrap:"wrap",gap:16}}>
+   <a target="_blank" rel="noreferrer" href={venueMedia["venue-the-bell"]||"/the-bell/stage.webp"}>Ảnh sân khấu chính</a>
+   <a target="_blank" rel="noreferrer" href={venueMedia["venue-the-bell-2"]||"/the-bell/entrance.webp"}>Ảnh cổng vào</a>
+   <a target="_blank" rel="noreferrer" href={venueMedia["venue-the-bell-3"]||"/the-bell/seat-plan.webp"}>Sơ đồ chỗ ngồi</a>
+  </div>
+ </aside>}
  {!show&&<p role="status" style={{color:"#fbbf24"}}>Chưa có show nào để chọn. Vui lòng báo Admin kiểm tra danh sách show.</p>}
  {show&&<><div style={{display:"flex",gap:15,flexWrap:"wrap",marginBottom:10}}><span>Địa điểm: {venueShortName(show.venue)}</span><span>Đã chọn: {chosen.length} ghế</span><strong>Thanh toán: {money(total)}</strong>{promotion==="couple5"&&<span>Giá gốc: {money(subtotal)} · Giảm 5%: -{money(discount)}</span>}</div>{!inventory&&<p role="alert" style={{color:"#fca5a5"}}>Chưa đồng bộ được trạng thái ghế. Tạm khóa chọn ghế để tránh trùng.</p>}<div style={{display:"grid",gridTemplateColumns:"minmax(0,1fr)",gap:10,margin:"15px 0",width:"100%",minWidth:0,maxWidth:600}}><label style={{minWidth:0}}>Chương trình khuyến mại<select value={promotion} disabled={!!payment} onChange={e=>{setPromotion(e.target.value);setDetailsStep(false);setChosen([]);setGiftSeats([]);setGiftMode(false)}} style={{display:"block",padding:12,width:"100%",minWidth:0,maxWidth:"100%",boxSizing:"border-box",textOverflow:"ellipsis"}}><option value="none">Không áp dụng</option><option value="couple5">Vé cặp đôi (2 ghế) - Giảm 5%</option><option value="buy5">Mua 5 vé - Tặng 1 ghế</option><option value="buy10">Mua 10 vé - Tặng 2 ghế</option><option value="buy20">Mua 20 vé - Tặng 3 ghế</option></select></label>{giftLimit>0&&<div><button type="button" onClick={()=>{setGiftMode(false);setDetailsStep(false)}} style={{padding:10,background:!giftMode?"#2563eb":"#ddd",color:!giftMode?"white":"black"}}>Chọn ghế mua ({chosen.length}/{required})</button><button type="button" onClick={()=>{setGiftMode(true);setDetailsStep(false)}} disabled={chosen.length!==required} style={{padding:10,background:giftMode?"#b45309":"#ddd",color:giftMode?"white":"black"}}>Chọn ghế tặng ({giftSeats.length}/{giftLimit})</button><p>Ghế tặng chỉ cùng hạng hoặc thấp hơn hạng vé mua thấp nhất. Ghế tặng viền vàng, tính 0đ.</p></div>}</div><p>Ghế mua: {chosen.join(", ")||"Chưa chọn"} · Ghế tặng: {giftSeats.join(", ")||"Chưa chọn"}.</p>
  {!payment&&!detailsStep&&<PublicSeatPicker key={activeShowId+(giftMode?"-gift":"-paid")} showId={activeShowId} venue={show.venue as VenueId} seats={seats} inventory={pickerInventory} prices={giftMode?giftPrices:prices} open={saleOpen} chosen={giftMode?giftSeats:chosen} limit={giftMode?giftLimit:required} locked={busy} total={total} canContinue={canContinue} onToggle={select} onContinue={()=>setDetailsStep(true)} giftMode={giftMode} highlighted={[...chosen,...giftSeats]}/>}

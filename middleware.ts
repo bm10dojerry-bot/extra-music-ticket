@@ -2,6 +2,7 @@ import {NextRequest,NextResponse} from "next/server";
 export function middleware(request:NextRequest){
  const host=(request.headers.get("host")||"").split(":")[0].toLowerCase();
  const pathname=request.nextUrl.pathname;
+ if((host==="admin.iextra.net"||host==="sale.iextra.net")&&["/the-bell/stage.webp","/the-bell/entrance.webp","/the-bell/seat-plan.webp"].includes(pathname))return NextResponse.next();
  if(host==="admin.iextra.net"){
   // The admin portal is isolated from the public storefront and staff subdomains.
   if(pathname.startsWith("/_next/")||pathname==="/favicon.ico"||pathname.startsWith("/api/admin/")||pathname.startsWith("/api/staff/")||pathname.startsWith("/api/public/")||pathname.startsWith("/api/auth/google/")||pathname.startsWith("/api/artist-profiles")||pathname.startsWith("/api/venue-profiles")||(pathname==="/reset-password"||pathname==="/api/auth/forgot-password"||pathname==="/api/auth/reset-password")||pathname.startsWith("/api/password/")||pathname.startsWith("/api/media/")||pathname.startsWith("/api/venues/"))return NextResponse.next();
@@ -21,7 +22,7 @@ export function middleware(request:NextRequest){
   const url=request.nextUrl.clone();url.pathname="/checkin";url.search="";return NextResponse.rewrite(url);
  }
  if(host==="sale.iextra.net"){
-  if(pathname.startsWith("/_next/")||pathname==="/favicon.ico"||pathname==="/api/staff/login"||pathname==="/api/staff/logout"||pathname==="/api/staff/sale-requests"||pathname==="/api/staff/ticket-link"||pathname.startsWith("/api/staff/support-chats")||pathname==="/api/staff/sale-shows"||pathname==="/api/staff/reports"||pathname==="/api/public/show-inventory"||pathname==="/api/payments/sepay/status"||pathname==="/api/staff/sale-reserve"||pathname==="/api/staff/live-presence"||pathname==="/reset-password"||pathname==="/api/auth/forgot-password"||pathname==="/api/auth/reset-password")return NextResponse.next();
+  if(pathname.startsWith("/_next/")||pathname==="/favicon.ico"||pathname==="/api/staff/login"||pathname==="/api/staff/logout"||pathname==="/api/staff/sale-requests"||pathname==="/api/staff/ticket-link"||pathname.startsWith("/api/staff/support-chats")||pathname==="/api/staff/sale-shows"||pathname==="/api/staff/reports"||pathname==="/api/public/media"||pathname==="/api/public/show-inventory"||pathname==="/api/payments/sepay/status"||pathname==="/api/staff/sale-reserve"||pathname==="/api/staff/live-presence"||pathname==="/reset-password"||pathname==="/api/auth/forgot-password"||pathname==="/api/auth/reset-password")return NextResponse.next();
   if(pathname==="/sale"||pathname.startsWith("/sale/"))return NextResponse.next();
   if(pathname.startsWith("/api/"))return NextResponse.json({error:"Cổng Sale không có quyền truy cập API này"},{status:403});
   const url=request.nextUrl.clone();url.pathname="/sale";url.search="";return NextResponse.rewrite(url);
