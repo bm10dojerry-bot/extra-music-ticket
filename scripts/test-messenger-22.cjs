@@ -229,15 +229,14 @@ test('quote the current question only, including an adjacent caption and a ping 
  assert.equal(q.questionMessageId(turns,'giá ghế?'),undefined);
  assert.equal(q.questionMessageId([{...turns[0],sender:'staff'}],turns[0].body),undefined);
 });
-test('short follow-up suggests a next step and observes pauses, closed transactions and handoff',()=>{
- const advice=load('messenger-short-followup',{'server-only':{},'./staff-auth':{},'./facebook-messenger':{},
-  './ai-sales-timeout-policy':load('ai-sales-timeout-policy'),'./messenger-conversation-style':style,'./messenger-sale-memory':{customerRequestsHuman:s=>s.includes('nhân viên')}}).nextAdvice;
- assert.match(advice('Cho chị hỏi giá vé?','Hạng A 399.000đ, VIP 349.000đ.'),/^Chị muốn em so sánh/);
- assert.match(advice('Có nước không?','Trong khu diễn có điểm bán nước.'),/tư vấn thêm/);
- assert.match(advice('Anh muốn xem một show khác','Có đêm Khắc Việt ngày 26/12.'),/^Anh muốn em giới thiệu/);
- for(const q of ['Cảm ơn','Alo','Để anh hỏi vợ đã','Cho mình gặp nhân viên','Vé lỗi rồi','Mình chuyển khoản rồi','Báo giá sau nhé, đừng nhắn nữa'])
-  assert.equal(advice(q,'VIP 349.000đ.'),null,q);
- assert.equal(advice('Có ghế đẹp không?','Mình thích gần sân khấu hay chính diện ạ?'),null);
+test('30-second Messenger question applies to open consultations including answers ending in a question',()=>{
+ const mod=load('messenger-short-followup',{'server-only':{},'next/server':{},'./staff-auth':{},'./facebook-messenger':{},
+  './messenger-page-scope':{},'./ai-sales-timeout-policy':load('ai-sales-timeout-policy'),'./messenger-conversation-style':style,
+  './messenger-sale-memory':{customerRequestsHuman:s=>s.includes('nhân viên')}});
+ assert.equal(mod.IDLE_QUESTION,'Anh/chị có cần tư vấn gì thêm không ạ?');
+ for(const q of ['Cho chị hỏi giá vé?', 'Có ghế đẹp không?', 'hi mình muốn hỏi show khắc việt'])assert.equal(mod.shouldOfferHelp(q),true,q);
+ for(const q of ['Cảm ơn','Để anh hỏi vợ đã','Cho mình gặp nhân viên','Vé lỗi rồi','Mình chuyển khoản rồi','Đừng nhắn nữa'])
+  assert.equal(mod.shouldOfferHelp(q),false,q);
 });
 test('native reply points at a message; only explicit invalid targets permit a guarded plain resend',async()=>{
  const env={META_MESSENGER_PAGE_ID:'123456',META_MESSENGER_PAGE_ACCESS_TOKEN:'t'.repeat(25),META_MESSENGER_APP_SECRET:'s'.repeat(20),META_MESSENGER_VERIFY_TOKEN:'v'.repeat(20)};
