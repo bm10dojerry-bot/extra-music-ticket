@@ -68,6 +68,7 @@ async function inbox(body,prior=[],paid=false,scenario={}){
  getAiSeatSnapshot:async()=>({show,seats:load('venues').seatsFor('ccc'),taken:new Set()}),
  getAiOrderStatus:async()=>scenario.direct?directOrder:({code:'EX0000000000000000',status:'paid'}),getAiPaidTicketDelivery:async()=>({message:'Vé QR: https://iextra.net/ve?code=FIXTURE'}),buildAiQuote:async()=>directQuote,reserveAiQuote:async(_context,_id,mode)=>{scenario.calls?.push(mode);if(scenario.direct==='not-ready')throw Error('AI_DETAILS_NOT_READY');return directOrder;},renderAiPaymentMessage:order=>'Em đã giữ ghế '+order.seats.join(', ')+' trong 15 phút. Tổng thanh toán: 663.100đ\nMã đơn: '+order.code+'\nQR: '+order.payment.qr},
  'ai':{ToolLoopAgent:class{constructor(opts){this.opts=opts;}async generate(){if(scenario.direct)await this.opts.tools.prepare_quote.execute({showId:'dinh-dung-2811',seats:['C19','C20'],name:'Khách mẫu',phone:'0900000000',email:'fixture@example.com',promotion:'couple5'});return {text:'Hạng C giá 399.000đ/vé. Mình xem ghế tại '+other+' nhé.'}}},tool:x=>x,isStepCount:()=>()=>false}};
+ modules["./messenger-payment-link"]={messengerPaymentLink:async()=>"https://iextra.net/thanh-toan.html#fixture"};
  if(scenario.image)modules["./ai-sales-inbound-image"]={readMessengerImage:async()=>scenario.image};
  function dependency(id){
    if(Object.hasOwn(modules,id))return modules[id];

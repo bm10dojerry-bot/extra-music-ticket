@@ -64,11 +64,6 @@ async function handleInbound(job:AiJob,chat:AiChat){`);
         throw error;
       }
       const knownRejected=error instanceof MessengerSendError&&!error.ambiguous;`);
- w=replace(w,'   acknowledgement=await sendMessengerPageImage(chat.messenger_psid,qr);','   await guard(job);\n   acknowledgement=await sendMessengerPageImage(chat.messenger_psid,qr);');
- w=replace(w,'  }catch(error){\n   const knownRejected=error instanceof MessengerSendError&&!error.ambiguous;',`  }catch(error){
-   if(error instanceof JobStopped){await finish("failed",null,"Hội thoại đã dừng trước khi gửi ảnh QR.").catch(()=>{});throw error;}
-   const knownRejected=error instanceof MessengerSendError&&!error.ambiguous;`);
- w=replace(w,' }catch{console.warn("[ai-sales] QR attachment unavailable; payment text fallback retained");}',` }catch(error){if(error instanceof JobStopped)throw error;console.warn("[ai-sales] QR attachment unavailable; payment text fallback retained");}`);
  return w;
 }
 function transformTimeout(source){
