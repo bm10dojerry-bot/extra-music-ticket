@@ -105,7 +105,7 @@ async function plan(item:Due):Promise<Plan|null>{
   return {replyToMid,body:"[Ảnh sơ đồ ghế "+seatMapVenueName(choice.venue)+"]",image:SEAT_MAP_URL(choice.venue),fallback:show?"Dạ, ảnh chưa gửi được. Mình xem sơ đồ ghế và ghế còn trống tại "+show.url+" nhé ạ.":"Dạ, mình xem ảnh sơ đồ ghế tại "+SEAT_MAP_URL(choice.venue)+" nhé ạ."};
  }
  if(isMap||price||availability||schedule||venue){
-  if(!choice&&!show)return {replyToMid,body:"Dạ, mình đang quan tâm show của ca sĩ nào, hoặc sân khấu CCC Sa Pa hay +1 Extra Lào Cai ạ? Em kiểm tra đúng thông tin cho mình nhé."};
+  if(!choice&&!show)return {replyToMid,body:"Dạ, mình đang quan tâm show của ca sĩ nào hoặc sân khấu nào ạ? Em kiểm tra đúng thông tin cho mình nhé."};
   const parts:string[]=[];
   if(show){
    parts.push("Dạ, đêm nhạc "+show.artist+" ngày "+fmtDate(show.date)+":");

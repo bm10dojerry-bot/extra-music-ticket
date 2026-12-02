@@ -19,13 +19,15 @@ export async function prepareSeatAdvice(_chatId:string, _jobId:string|null, body
   if (!intent.relevant) return null;
   const shows = await listAiSalesShows().catch(() => []);
   const selected = selectSeatMap(body,history,shows,referral,knownShow);
-  if (!selected) return {sendImage:false, text:'Mình đang xem đêm nhạc nào, ở CCC Sa Pa hay Lào Cai ạ? Em sẽ tư vấn đúng vị trí và giá vé của suất đó.'};
+  if (!selected) return {sendImage:false, text:'Mình đang xem đêm nhạc của ca sĩ nào ạ? Em sẽ tư vấn đúng vị trí và giá vé của suất đó.'};
   // Each new explicit customer request may receive the requested image, even if an old message contained it.
   // Transport deduplication remains scoped to the current guarded job/outbox (or timeout claim).
   // Never retry an ambiguous transport send automatically; a distinct customer request is not a retry.
   let sendImage = intent.requestImage;
   if (sendImage && !intent.advice) return {sendImage,selected};
-  const intro = selected.venue === 'ccc' ? 'Ở CCC Sa Pa, ghế xếp vòng cung hướng về sân khấu bên phải sơ đồ. Các hàng ghế trải từ sát sân khấu ra phía sau.' : 'Ở Lào Cai, sân khấu ở phía trước hai dãy ghế. Các hàng phía trước gần sân khấu hơn.';
+  const intro = selected.venue === 'the-bell'
+    ? 'Ở The Bell Coffee, hàng A gần sân khấu vòm hoa nhất. Có 8 hàng A–H và lối đi giữa hai cụm ghế.'
+    : selected.venue === 'ccc' ? 'Ở CCC Sa Pa, ghế xếp vòng cung hướng về sân khấu bên phải sơ đồ. Các hàng ghế trải từ sát sân khấu ra phía sau.' : 'Ở Lào Cai, sân khấu ở phía trước hai dãy ghế. Các hàng phía trước gần sân khấu hơn.';
   let text = intro + ' Mình muốn xem đêm nhạc của ca sĩ nào để em so giá vé và chọn ghế phù hợp ạ?';
   const show = shows.find(s => s.id === selected.show?.id && s.venueId === selected.venue);
   if (show) {

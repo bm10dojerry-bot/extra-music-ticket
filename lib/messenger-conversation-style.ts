@@ -34,7 +34,7 @@ export function catalogSeatPage(show?:{id:string;url:string}){
 }
 // Only remove public seat/show pages, including a bare homepage used as a booking link.
 // Do not match the support page, addresses, payment QR or private e-ticket paths.
-const seatURL=/(?<![\w@./-])(?:https?:\/\/)?(?:www\.)?iextra\.net(?:\/(?:show\/[a-z\d-]+|api\/public\/seat-map\/(?:ccc|laocai))\/?|\/?(?=$|[\s),.!?]))(?:[#?][^\s<>()[\]]*)?(?![\w/-])/gi;
+const seatURL=/(?<![\w@./-])(?:https?:\/\/)?(?:www\.)?iextra\.net(?:\/(?:show\/[a-z\d-]+|api\/public\/seat-map\/(?:ccc|laocai|the-bell))\/?|\/?(?=$|[\s),.!?]))(?:[#?][^\s<>()[\]]*)?(?![\w/-])/gi;
 function removeSeatPages(body:string) {
   return body.replace(/\[([^\]\n]+)\]\(([^()\s]+)\)/g,(all,label:string,url:string)=>url.replace(seatURL,"")!==url?label+" "+url:all)
     .split("\n").map(line=>{

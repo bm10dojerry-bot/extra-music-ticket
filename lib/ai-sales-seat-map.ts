@@ -30,6 +30,10 @@ function find(text:string,shows:readonly Show[]):Choice|null|"ambiguous"{
   if(venues.length!==1||!["ccc","laocai","the-bell"].includes(venues[0])||(explicit&&explicit!==venues[0]))return "ambiguous";
   return {venue:venues[0] as MapVenue,...(names.length===1?{show:names[0]}:{})};
  }
+ if(explicit==="the-bell"){
+  const matches=shows.filter(show=>show.venueId===explicit);
+  if(matches.length===1)return {venue:explicit,show:matches[0]};
+ }
  if(explicit)return {venue:explicit};
  if(has(s,"moana"))return "ambiguous";
  return null;

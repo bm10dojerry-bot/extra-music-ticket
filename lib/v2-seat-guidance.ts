@@ -34,8 +34,8 @@ export function rankSeatGroups(venue: VenueId, layout: Seat[], free: Seat[], pri
       if (!price || price <= 0 || (zone && zone !== tier) || (ceiling !== undefined && price > ceiling)) continue;
       if (group.some((s, n) => !available.has(s.id) || s.zone !== tier || s.number !== first.number + n)) continue;
       if (venue === 'laocai' && first.number <= Math.ceil(seats.length / 2) && last.number > Math.ceil(seats.length / 2)) continue;
-      if (venue === 'ccc' && first.y<=43 && last.y>=57) continue;
-      const lateral = (s: Seat) => venue === 'ccc' ? s.y : s.x;
+      if ((venue === 'ccc' || venue === 'the-bell') && first.y<=43 && last.y>=57) continue;
+      const lateral = (s: Seat) => (venue === 'ccc' || venue === 'the-bell') ? s.y : s.x;
       const side = (x: number): View => x < 38 ? 'left' : x > 62 ? 'right' : 'center';
       if (side(lateral(first)) !== side(lateral(last))) continue;
       const direction = side(lateral(first));
