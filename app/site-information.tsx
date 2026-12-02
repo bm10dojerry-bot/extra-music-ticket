@@ -17,7 +17,7 @@ function PageHeader({slug}:{slug:string}){
  return <header className="extra-info-nav">
   <a href="/" className="extra-info-brand" aria-label="+1 Extra Music Show - Trang chủ">+1 <span>EXTRA</span><small>MUSIC SHOW</small></a>
   <nav aria-label="Điều hướng trang thông tin" className="extra-info-nav-links">
-   <a href="/show/dinh-dung-2811">Các đêm diễn</a>
+   <a href="/#lich-show">Các đêm diễn</a>
    {Object.entries(names).map(([key,label])=><a key={key} href={"/"+key} aria-current={key===slug?"page":undefined} className={key===slug?"active":""}>{label}</a>)}
   </nav>
  </header>;
@@ -76,7 +76,7 @@ function AboutContent(){
   </section>
   <section className="extra-info-contact-help">
    <div><span className="extra-info-kicker">KẾT NỐI CÙNG EXTRA</span><h2>Hẹn gặp bạn tại những trải nghiệm tiếp theo</h2><p>Tìm hiểu lịch các đêm nhạc, chọn chỗ theo sơ đồ hoặc liên hệ đội ngũ Extra để được hỗ trợ thông tin chương trình và cơ hội hợp tác.</p></div>
-   <div className="extra-info-about-actions"><a href="/" className="extra-info-primary">Khám phá các show <span aria-hidden="true">↗</span></a><a href="/lien-he" className="extra-info-secondary">Liên hệ với Extra</a></div>
+   <div className="extra-info-about-actions"><a href="/#lich-show" className="extra-info-primary">Khám phá các show <span aria-hidden="true">↗</span></a><a href="/lien-he" className="extra-info-secondary">Liên hệ với Extra</a></div>
   </section>
  </>;
 }
