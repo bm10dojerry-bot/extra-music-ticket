@@ -25,13 +25,13 @@ export async function loadShows():Promise<ManagedShow[]>{
  if(!url||!key)return defaultShows();
  try{
  const res=await fetch(url+"/rest/v1/managed_shows?select=*&order=show_date.asc&limit=300",{headers:{apikey:key,Authorization:"Bearer "+key},cache:"no-store"});
- if(!res.ok)return defaultShows();
+ if(!res.ok)throw Error("Chưa tải được lịch diễn hiện tại");
  const rows=await res.json() as Row[];
- if(!rows.length)return defaultShows();
+ if(!rows.length)return [];
  const overrides=new Map(rows.map(r=>[r.id,r]));
  const defaults=defaultShows().filter(d=>!overrides.has(d.id));
  return [...defaults,...rows.filter(r=>r.status!=="hidden").map(normalizeShow)].sort((a,b)=>a.date.localeCompare(b.date));
- }catch{return defaultShows()}
+ }catch{throw Error("Chưa tải được lịch diễn hiện tại")}
 }
 export async function loadAllShows():Promise<(ManagedShow&{rawStatus?:string})[]>{
  const url=process.env.SUPABASE_URL,key=process.env.SUPABASE_SERVICE_ROLE_KEY;
