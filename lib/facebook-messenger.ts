@@ -1,10 +1,12 @@
 import "server-only";
 import {resolveFacebookPageCredential} from "./facebook-page-connection";
 
+import {bellPageId,bellPageToken,currentMessengerPage,bellPageIdentityMatches} from "./messenger-page-scope";
+
 type Config={pageId:string;pageToken:string;appSecret:string;verifyToken:string;apiVersion:string};
 export function getMessengerConfig():Config|null{
- const pageId=process.env.META_MESSENGER_PAGE_ID||"";
- const pageToken=process.env.META_MESSENGER_PAGE_ACCESS_TOKEN||"";
+ const pageId=currentMessengerPage();
+ const pageToken=pageId===bellPageId?bellPageToken():process.env.META_MESSENGER_PAGE_ACCESS_TOKEN||"";
  const appSecret=process.env.META_MESSENGER_APP_SECRET||"";
  const verifyToken=process.env.META_MESSENGER_VERIFY_TOKEN||"";
  const apiVersion=process.env.META_MESSENGER_GRAPH_VERSION||"v24.0";
@@ -16,6 +18,7 @@ export async function getMessengerGraphConfig():Promise<Config|null>{
  const config=getMessengerConfig();
  if(!config)return null;
  try{
+  if(config.pageId===bellPageId)return await bellPageIdentityMatches(config.apiVersion)?config:null;
   const credential=await resolveFacebookPageCredential();
   if(!credential||credential.pageId!==config.pageId||credential.pageToken.length<20)return null;
   return {...config,pageToken:credential.pageToken};

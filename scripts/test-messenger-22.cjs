@@ -242,7 +242,7 @@ test('short follow-up suggests a next step and observes pauses, closed transacti
 test('native reply points at a message; only explicit invalid targets permit a guarded plain resend',async()=>{
  const env={META_MESSENGER_PAGE_ID:'123456',META_MESSENGER_PAGE_ACCESS_TOKEN:'t'.repeat(25),META_MESSENGER_APP_SECRET:'s'.repeat(20),META_MESSENGER_VERIFY_TOKEN:'v'.repeat(20)};
  const originalEnv=Object.fromEntries(Object.keys(env).map(k=>[k,process.env[k]]));Object.assign(process.env,env);
- const sender=load('facebook-messenger',{'server-only':{},'./facebook-page-connection':{resolveFacebookPageCredential:async()=>({pageId:'123456',pageToken:env.META_MESSENGER_PAGE_ACCESS_TOKEN})},'./messenger-pilot-upload':{}});
+ const sender=load('facebook-messenger',{'server-only':{},'./messenger-page-scope':load('messenger-page-scope',{'server-only':{}}),'./facebook-page-connection':{resolveFacebookPageCredential:async()=>({pageId:'123456',pageToken:env.META_MESSENGER_PAGE_ACCESS_TOKEN})},'./messenger-pilot-upload':{}});
  const old=global.fetch,received=[];let failure,checks=0;
  global.fetch=async(_,opts)=>{received.push(JSON.parse(opts.body));if(failure){const value=failure;failure=null;if(value==='disconnect')throw Error();return Response.json({error:value},{status:400});}return Response.json({message_id:'m_out'});};
  const quote={mid:'m_customer',beforeFallback:async()=>{checks++;}};

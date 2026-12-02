@@ -1,3 +1,4 @@
+import {bellPageId,bellPageToken,withMessengerPage} from "../../../../../lib/messenger-page-scope";
 import {recordSignedBatch} from "../../../../../lib/messenger-show-signals";
 import {simplePriceQuestion} from "../../../../../lib/messenger-recognize-inquiry";
 import {after,NextRequest,NextResponse} from "next/server";
@@ -51,26 +52,36 @@ export async function POST(req:NextRequest){
   console.info("[messenger-webhook] Verified non-page event ignored");
   return reply("Ignored",200);
  }
+ for(const id of [config.pageId,...(bellPageToken()?[bellPageId]:[])]){
+  const entries=data.entry.slice(0,30).filter(page=>page.id===id);
+  if(!entries.length)continue;
+  const result=await withMessengerPage(id,()=>processEntries(id,entries));
+  if(result.status!==200)return result;
+ }
+ return reply("EVENT_RECEIVED",200);
+}
+async function processEntries(pageId:string,entries:PageEntry[]){
+ const schedule=(work:()=>Promise<void>)=>after(()=>withMessengerPage(pageId,work));
  let processed=0,ignored=0,unmatchedPages=0,duplicate=0,aiQueued=false,commentsQueued=false,commentIngestFailed=false;
  let singlePrice=false;
  let imageEvents=0,imageReceived=0,imageDuplicates=0,signalFailures=0;
  const commentInbounds:Event[]=[];
  const manualChats=new Map<string,number>();
  const marketingReferrals=new Map<string,MarketingMessengerReferral>();
- console.info("[messenger-webhook] Verified signed Page payload, entryCount",Math.min(data.entry.length,30));
+ console.info("[messenger-webhook] Verified signed Page payload, entryCount",Math.min(entries.length,30));
  try{
-  for(const page of data.entry.slice(0,30)){
-   if(page.id!==config.pageId){unmatchedPages+=1;continue;}
-   for(const event of extractCommentEvents(config.pageId,page)){
+  for(const page of entries.slice(0,30)){
+   if(page.id!==pageId){unmatchedPages+=1;continue;}
+   for(const event of extractCommentEvents(pageId,page)){
     try{const result=await ingestCommentEvent(event);if(["ingested","updated","duplicate"].includes(result.outcome))commentsQueued=true;}
     catch{commentIngestFailed=true;console.warn("[comment-ai] Signed comment intake deferred");}
    }
    if(!Array.isArray(page.messaging))continue;
    // Save signed attachments and ad context before the intake RPC exposes jobs to the cron worker.
-   try{await recordSignedBatch(config.pageId,page.messaging.slice(0,35));}
+   try{await recordSignedBatch(pageId,page.messaging.slice(0,35));}
    catch{signalFailures++;console.warn("[messenger-webhook] Optional signal storage unavailable; message intake continues");}
    for(const item of page.messaging.slice(0,35)){
-    const referral=extractMarketingMessengerReferral(config.pageId,item);
+    const referral=extractMarketingMessengerReferral(pageId,item);
     if(referral&&marketingReferrals.size<100)marketingReferrals.set(referral.sourceEventId,referral);
     const mid=item.message?.mid||"",psid=item.sender?.id||"";
     const image=(item.message?.attachments||[]).some(a=>a?.type==="image");
@@ -79,7 +90,7 @@ export async function POST(req:NextRequest){
     if(item.message?.is_echo||!mid||!psid||!body){ignored+=1;continue;}
     if(body.length>1200){ignored+=1;continue;}
     const result=await staffDb("rpc/extra_support_ingest_messenger",{
-     method:"POST",body:JSON.stringify({p_page_id:config.pageId,p_psid:psid,p_mid:mid,p_text:body})
+     method:"POST",body:JSON.stringify({p_page_id:pageId,p_psid:psid,p_mid:mid,p_text:body})
     }) as Ingest;
     if(result.outcome==="invalid"){ignored+=1;continue;}
     if(["received","duplicate"].includes(result.outcome))commentInbounds.push(item);
@@ -109,20 +120,20 @@ export async function POST(req:NextRequest){
   catch{console.warn("[marketing-referral] Optional attribution unavailable; customer message handling continues")}
  }
  for(const item of commentInbounds){
-  try{await recordCommentMessengerInbound(config.pageId,item)}
+  try{await recordCommentMessengerInbound(pageId,item)}
   catch{console.warn("[comment-ai] Optional inbound attribution unavailable");}
  }
  // Deliberately no Page IDs, PSIDs, message bodies, tokens, or signatures in logs.
  console.info("[messenger-webhook] Completed",JSON.stringify({processed,ignored,unmatchedPages,duplicate,imageEvents,imageReceived,imageDuplicates,signalFailures}));
  // The existing ledger rechecks the latest human reply, ownership and delivery claim.
  // The minute cron recovers missed wake-ups if an invocation ends early.
- if(manualChats.size)after(async()=>{
+ if(manualChats.size)schedule(async()=>{
   await Promise.allSettled([...manualChats].map(async([chatId,dueAt])=>{
    await new Promise<void>(resolve=>setTimeout(resolve,Math.max(0,dueAt-Date.now())));
    await runAiSalesManualTimeout(chatId);
   }));
  });
- if(aiQueued||commentsQueued)after(async()=>{
+ if(aiQueued||commentsQueued)schedule(async()=>{
   const work:Promise<unknown>[]=[];
   if(aiQueued)work.push((async()=>{
    if(singlePrice && processed===1)await new Promise<void>(resolve=>setTimeout(resolve,1400));
