@@ -12,7 +12,7 @@ type Turn={sender:string;body:string;staff_name?:string|null};
 const clarify="Mình đang hỏi đêm của ca sĩ nào hoặc ngày diễn nào ạ?";
 const water=/\b(?:nuoc(?: uong| suoi| ngot)?|do uong|thuc uong)\b/;
 const included=/\b(?:kem|mien phi|bao gom|tang|bao nuoc|ve co nuoc|ve co do uong|voucher|combo)\b/;
-const route=/\b(?:chi duong|duong di|duong den|duong toi|google map[s]?|ban do duong|dinh vi|map chi duong|vi tri to chuc|dia chi|location)\b/;
+const route=/\b(?:chi duong|duong di|duong den|duong toi|google map[s]?|ban do duong|dinh vi|map chi duong|vi tri to chuc|dia chi|dia diem(?: moi)?|doi san khau|san khau moi|dien o dau|doi (?:ve|sang) dau|location)\b/;
 const tracks=/\b(?:setlist|set list|(?:hat|dien) (?:may|bao nhieu|nhung|cac) (?:ca khuc|bai)|(?:bao nhieu|may) (?:bai|ca khuc)(?: hat)?|danh sach (?:bai|ca khuc)|(?:hat|co) (?:bai|ca khuc) (?:gi|nao))\b/;
 const access=/\b(?:xe lan|han che di lai|kho di lai|kho di bo|tranh (?:bac|cau thang)|loi (?:khong bac|xe lan))\b/;
 function topics(q:string){
@@ -74,5 +74,7 @@ export async function showServiceReply(body:string,history:readonly Turn[],known
  if(!show && needsShow && !t.access && !/\b(?:voucher|combo)\b/.test(s))notes.push(clarify);
  // Seat selection and booking still use the normal worker; append the verified FAQ to that reply.
  if(!notes.length)return null;
- return {body:notes.join("\n"),continueSales:needsSeats&&!stopSales};
+ return {body:notes.join("\n"),continueSales:needsSeats&&!stopSales,
+  venuePhoto:t.route && routeVenue?.id==="the-bell" && !/\b(?:dung|khoi|khong (?:can|muon)) (?:gui )?(?:anh|hinh)\b/.test(s)
+    ? "https://iextra.net/the-bell/dia-diem.jpg" : undefined};
 }

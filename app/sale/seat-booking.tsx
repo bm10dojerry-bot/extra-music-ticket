@@ -70,7 +70,7 @@ export default function SeatBooking({shows,active=true,onPaid}:{shows:Show[];act
   <div style={{display:"flex",flexWrap:"wrap",gap:16}}>
    <a target="_blank" rel="noreferrer" href={venueMedia["venue-the-bell"]||"/the-bell/stage.webp"}>Ảnh sân khấu chính</a>
    <a target="_blank" rel="noreferrer" href={venueMedia["venue-the-bell-2"]||"/the-bell/entrance.webp"}>Ảnh cổng vào</a>
-   <a target="_blank" rel="noreferrer" href={"https://iextra.net/api/public/seat-map/the-bell?show="+encodeURIComponent(activeShowId)}>Sơ đồ chỗ ngồi</a>
+
   </div>
  </aside>}
  {!show&&<p role="status" style={{color:"#fbbf24"}}>Chưa có show nào để chọn. Vui lòng báo Admin kiểm tra danh sách show.</p>}

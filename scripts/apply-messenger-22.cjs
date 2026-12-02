@@ -73,8 +73,10 @@ change('  const pageWanted=wantsBookingPage(latest.body,messages);',`  const fri
   if(service && !service.continueSales){
     await guard(job);
     await sendInbound({purpose:"reply",body:service.body});
+    if(service.venuePhoto){await guard(job);await sendInbound({purpose:"reply",body:"[Ảnh địa điểm The Bell Coffee]"},service.venuePhoto);}
     return;
   }
+  if(service?.venuePhoto){await guard(job);await sendInbound({purpose:"reply",body:"[Ảnh địa điểm The Bell Coffee]"},service.venuePhoto);}
   serviceNote=service?.body||"";
   const pageWanted=wantsBookingPage(latest.body,messages);`);
 // A quote always comes from the customer turn that produced this answer.

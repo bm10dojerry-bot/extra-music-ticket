@@ -64,7 +64,7 @@ async function inbox(body,prior=[],paid=false,scenario={}){
  }},'./facebook-messenger':{sendMessengerPageMessage:async(id,text,quote)=>{scenario.anchors?.push(quote?.mid);posted.push(text);return {messageId:'fixture-mid'};},
  sendMessengerPageImage:async()=>{posted.push('[image]');return {messageId:'fixture-image'};}},
  './ai-comment-context':{getCommentContextForChat:async()=>scenario.fresh?null:({showId:show.id})},
- './ai-sales-checkout':{listAiSalesShows:async()=>[show,{...show,id:'thai-hoc-3112',artist:'Thái Học',venueId:'laocai',venueName:'Sân khấu Lào Cai',date:'2026-12-31'}, {...show,id:'khac-viet-2612',artist:'Khắc Việt',date:'2026-12-26',prices:load('poster-offers').posterPrices['khac-viet-2612']}],getAiLatestQuote:async()=>null,isAiPurchaseConfirmation:()=>false,
+ './ai-sales-checkout':{listAiSalesShows:async()=>[show,{...show,id:'thai-hoc-3112',artist:'Thái Học',venueId:'laocai',venueName:'Sân khấu Lào Cai',date:'2026-12-31'}, {...show,id:'khac-viet-2612',artist:'Khắc Việt',venueId:'the-bell',venueName:'The Bell Coffee',date:'2026-12-26',prices:load('poster-offers').posterPrices['khac-viet-2612']}],getAiLatestQuote:async()=>null,isAiPurchaseConfirmation:()=>false,
  getAiSeatSnapshot:async()=>({show,seats:load('venues').seatsFor('ccc'),taken:new Set()}),
  getAiOrderStatus:async()=>scenario.direct?directOrder:({code:'EX0000000000000000',status:'paid'}),getAiPaidTicketDelivery:async()=>({message:'Vé QR: https://iextra.net/ve?code=FIXTURE'}),buildAiQuote:async()=>directQuote,reserveAiQuote:async(_context,_id,mode)=>{scenario.calls?.push(mode);if(scenario.direct==='not-ready')throw Error('AI_DETAILS_NOT_READY');return directOrder;},renderAiPaymentMessage:order=>'Em đã giữ ghế '+order.seats.join(', ')+' trong 15 phút. Tổng thanh toán: 663.100đ\nMã đơn: '+order.code+'\nQR: '+order.payment.qr},
  'ai':{ToolLoopAgent:class{constructor(opts){this.opts=opts;}async generate(){if(scenario.direct)await this.opts.tools.prepare_quote.execute({showId:'dinh-dung-2811',seats:['C19','C20'],name:'Khách mẫu',phone:'0900000000',email:'fixture@example.com',promotion:'couple5'});return {text:'Hạng C giá 399.000đ/vé. Mình xem ghế tại '+other+' nhé.'}}},tool:x=>x,isStepCount:()=>()=>false}};
@@ -308,4 +308,13 @@ test('worker stops malformed contact before checkout; corrected contact proceeds
  const good=await inbox('fixture@example.com',['Chốt ghế C19 C20','Khách mẫu 0900000000','fixture@ example.com'],false,{direct:true,calls:goodCalls});
  assert.deepEqual(goodCalls,['details']);
  assert.match(good.join('\n'),/Mã đơn: EX0000000000000001/);
+});
+
+test('the new Khac Viet location includes the venue photo only in the relevant private reply',async()=>{
+ const ask=q=>inbox(q,[],false,{fresh:true});
+ const location=await ask('Địa điểm mới của Khắc Việt ở đâu?');
+ assert.match(location.join(' '),/The Bell Coffee/);
+ assert.equal(location.filter(x=>x==='[image]').length,1);
+ assert.ok(!(await ask('Địa chỉ Đình Dũng ở đâu?')).includes('[image]'));
+ assert.ok(!(await ask('Giá vé Khắc Việt bao nhiêu?')).includes('[image]'));
 });
