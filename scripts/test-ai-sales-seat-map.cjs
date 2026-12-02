@@ -27,8 +27,8 @@ test("layout overrides applied",()=>{const svg=renderer.renderSeatMapSvg("ccc",{
 test("worker uses guarded outbox before quick reply",()=>{const w=fs.readFileSync("lib/ai-sales.ts","utf8");assert.match(w,/seatMapUrl\?"seat-map":action\.purpose/);assert.match(w,/seatMapUrl\?await sendMessengerPageImage/);assert.ok(w.indexOf("isSeatMapRequest(latest.body)")<w.indexOf("const quickReply="));assert.match(w,/error\.ambiguous\)throw error/);assert.match(w,/await extraSendPaymentQr/);});
 
 test("independent registration and blue mark verification through resized JPEG",async()=>{
- for(const venue of ["ccc","laocai"]){
-  const seats=venues.seatsFor(venue),showId=venue==="ccc"?"dinh-dung-2811":"ho-quang-hieu-2412";
+ for(const venue of ["ccc","laocai","the-bell"]){
+  const seats=venues.seatsFor(venue),showId=venue==="the-bell"?"khac-viet-2612":venue==="ccc"?"dinh-dung-2811":"ho-quang-hieu-2412";
   const g=renderer.seatMapGeometry(venue,seats,showId);
   const expected=venue==="ccc"?["C26","C27"]:["B10","D31"];
   const dots=g.cells.filter(c=>expected.includes(c.id)).map(c=>'<circle cx="'+c.x+'" cy="'+c.y+'" r="10" fill="#0044ff"/>').join("");
@@ -37,6 +37,8 @@ test("independent registration and blue mark verification through resized JPEG",
   const {data,info}=await sharp(jpg).removeAlpha().toColourspace("srgb").raw().toBuffer({resolveWithObject:true});
   const marks=renderer.readSeatMapMarks(data,info.width,info.height);
   assert.ok(marks,venue+" registration");
+  assert.equal(marks.venue,venue);
+  if(venue==="the-bell")assert.equal(renderer.verifySeatMapMarks(marks,"ccc",seats,showId),null);
   assert.deepEqual(renderer.verifySeatMapMarks(marks,venue,seats,showId)?.sort(),expected.sort());
   assert.equal(renderer.verifySeatMapMarks(marks,venue,seats,"different-show"),null);
   assert.equal(renderer.verifySeatMapMarks({...marks,points:[{x:0,y:0}]},venue,seats,showId),null);

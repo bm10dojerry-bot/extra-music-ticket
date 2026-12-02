@@ -87,7 +87,7 @@ export function renderSeatMapSvg(venue:MapVenue,counts:Record<string,number>={},
  vectorLabel("+1 EXTRA MUSIC SHOW",80,37,38,"#f8c95d","start",W-160)+vectorLabel(name,80,104,62,"#ffffff","start",W-160)+
  vectorLabel(snapshot?.title??"SƠ ĐỒ BÁN VÉ · MÃ TỪNG GHẾ",80,190,35,"#ffffff","start",W-160)+
  rect(35,270,W-70,H-460,"#ffffff",'rx="20" stroke="#e1e5ee"')+
- markers+bits+vectorLabel("MAP "+reference,W/2,276,24,"#162032","middle")+
+ markers+bits+(venue==="the-bell"?rect(bitStart-84,305,36,20,"#101010"):"")+vectorLabel("MAP "+reference,W/2,276,24,"#162032","middle")+
  stage+labels+rowLabels+legend+
  vectorLabel(footer,W/2,H-92,25,"#526076","middle",W-120)+
  vectorLabel("CHẤM HOẶC KHOANH GHẾ MUỐN CHỌN",W/2,H-43,24,"#162032","middle",W-120)+
@@ -139,7 +139,11 @@ export function readSeatMapMarks(rgb:Uint8Array,width:number,height:number):MapM
  }
  const marks=components(ink,width,height,4);
  if(marks.length>20||marks.some(m=>m.w>dx*.55||m.h>dy*.55))return null;
- return {venue,reference:hash.toString(16).toUpperCase().padStart(8,"0"),points:marks.map(m=>{const a=fromPixel(m.left,m.top),b=fromPixel(m.right,m.bottom);return {...fromPixel(m.x,m.y),w:b.x-a.x,h:b.y-a.y,bounds:{left:a.x,right:b.x,top:a.y,bottom:b.y}};})};
+ // The Bell and CCC share portrait geometry. The dark cell identifies new Bell maps.
+ const tag=toPixel(W/2-16*24-66,315);
+ const k=3*(Math.round(tag.y)*width+Math.round(tag.x));
+ const decodedVenue=venue==="ccc" && Math.max(rgb[k],rgb[k+1],rgb[k+2])<80?"the-bell":venue;
+ return {venue:decodedVenue,reference:hash.toString(16).toUpperCase().padStart(8,"0"),points:marks.map(m=>{const a=fromPixel(m.left,m.top),b=fromPixel(m.right,m.bottom);return {...fromPixel(m.x,m.y),w:b.x-a.x,h:b.y-a.y,bounds:{left:a.x,right:b.x,top:a.y,bottom:b.y}};})};
 }
 export function resolveSeatMapMarks(marks:MapMarks,venue:MapVenue,seats:readonly Seat[],showId:string):{ids:string[];needsSelection:boolean}|null{
  if((marks.venue!==venue && !(venue==="the-bell"&&marks.venue==="ccc"))||!marks.points.length||marks.points.length>20)return null;
