@@ -23,19 +23,19 @@ const css = `
 .extra-calendar h1 {font-size:clamp(25px,6vw,48px);line-height:1.12;margin:15px 0 4px;color:#fff;letter-spacing:.01em;}
 .extra-calendar .calendar-month {font-size:clamp(18px,5vw,30px);color:#f5cf81;font-weight:800;letter-spacing:.07em;}
 .extra-calendar .calendar-lede {font-size:14px;line-height:1.5;color:#f2dfe0;margin:12px 0 0;}
-.extra-calendar .calendar-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:start;}
+.extra-calendar .calendar-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:1fr;gap:12px;}
 .extra-calendar .calendar-card {min-width:0;display:flex;flex-direction:column;background:#1e1115;border:1px solid #75404b;border-radius:12px;overflow:hidden;color:#fff;text-decoration:none;box-shadow:0 6px 24px #0005;}
 .extra-calendar .calendar-card:hover {border-color:#ffd38d;}
-.extra-calendar .calendar-card:focus-visible,.extra-calendar .calendar-foot a:focus-visible {outline:3px solid #f5cf81;outline-offset:3px;}
-.extra-calendar .calendar-poster {display:block;width:100%;height:auto;max-width:100%;object-fit:contain;background:#17090d;}
-.extra-calendar .calendar-missing {min-height:180px;display:grid;place-items:center;text-align:center;padding:16px;color:#ebc7a2;}
-.extra-calendar .calendar-info {padding:10px;display:flex;flex-direction:column;gap:6px;}
+.extra-calendar .calendar-card:focus-visible {outline:3px solid #f5cf81;outline-offset:3px;}
+.extra-calendar .calendar-poster {position:relative;flex:none;width:100%;aspect-ratio:2/3;overflow:hidden;display:grid;place-items:center;text-align:center;padding:12px;color:#ebc7a2;background:#17090d;}
+.extra-calendar .calendar-poster img {position:absolute;inset:0;display:block;width:100%;height:100%;object-fit:cover;object-position:center 10%;}
+/* The Thái Học artwork includes a contact strip below the venue. */
+.extra-calendar .calendar-poster img[data-crop-contact] {transform:scale(1.12);transform-origin:top center;}
+.extra-calendar .calendar-info {flex:1;padding:10px;display:flex;flex-direction:column;gap:6px;}
 .extra-calendar .calendar-date {color:#f5cf81;font-size:12px;font-weight:800;letter-spacing:.03em;}
 .extra-calendar .calendar-artist {font-size:clamp(14px,3.7vw,21px);line-height:1.2;margin:0;font-weight:800;color:#fff;}
 .extra-calendar .calendar-venue {font-size:12px;line-height:1.4;color:#e9d9da;margin:0;overflow-wrap:anywhere;}
-.extra-calendar .calendar-action {display:block;margin-top:4px;text-align:center;background:#b71e2d;color:#fff;border-radius:7px;font-size:13px;font-weight:800;padding:12px 4px;min-height:44px;line-height:20px;}
-.extra-calendar .calendar-foot {text-align:center;font-size:14px;line-height:1.7;color:#f1d9dc;margin-top:28px;}
-.extra-calendar .calendar-foot a {color:#f5cf81;text-decoration:underline;}
+.extra-calendar .calendar-action {display:block;margin-top:auto;text-align:center;background:#b71e2d;color:#fff;border-radius:7px;font-size:13px;font-weight:800;padding:12px 4px;min-height:44px;line-height:20px;}
 @media(min-width:700px){.extra-calendar {padding:36px 24px 64px;}.extra-calendar .calendar-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;}.extra-calendar .calendar-info{padding:15px;}.extra-calendar .calendar-venue,.extra-calendar .calendar-date{font-size:14px;}.extra-calendar .calendar-action{font-size:15px;}}
 @media(max-width:340px){.extra-calendar .calendar-grid{grid-template-columns:1fr;}}
 `;
@@ -55,7 +55,7 @@ export default async function DecemberSchedulePage() {
         <div className="calendar-month">THÁNG 12/2026</div>
         <p className="calendar-lede">Sa Pa &amp; Lào Cai · Chạm vào poster để xem thông tin và đặt vé.</p>
       </header>
-      {unavailable ? <p role="alert">Lịch biểu diễn đang được tải lại. Vui lòng thử tải lại trang hoặc gọi hotline.</p> : shows.length === 0 ? <p>Chưa có lịch biểu diễn trong tháng này.</p> :
+      {unavailable ? <p role="alert">Lịch biểu diễn đang được tải lại. Vui lòng thử tải lại trang.</p> : shows.length === 0 ? <p>Chưa có lịch biểu diễn trong tháng này.</p> :
       <section className="calendar-grid" aria-label="Các đêm nhạc tháng 12">
         {shows.map(show => {
           const venue = venues.find(v => v.id === show.venue);
@@ -63,7 +63,10 @@ export default async function DecemberSchedulePage() {
           const name = labels[show.id] || show.artist;
           const action = show.status === "ended" ? "Xem thông tin" : show.status === "sold_out" ? "Đã hết vé · Chi tiết" : show.status === "pending" ? "Xem thông tin" : show.status === "live" ? "Đang diễn · Chi tiết" : "ĐẶT VÉ →";
           return <a key={show.id} className="calendar-card" href={"/show/" + encodeURIComponent(show.id)} aria-label={name + " – " + formatShowDate(show.date) + " – " + action}>
-            {show.posterUrl ? <img className="calendar-poster" src={show.posterUrl} alt={"Poster " + name} loading="lazy" decoding="async"/> : <div className="calendar-missing">{name}</div>}
+            <div className="calendar-poster">
+              {show.posterUrl ? <img src={show.posterUrl} alt={"Poster " + name} loading="lazy" decoding="async"
+                data-crop-contact={show.posterUrl.includes("/e221b361-0cec-4f1f-adb5-74dc8dd29a54.jpg") || undefined}/> : name}
+            </div>
             <div className="calendar-info">
               <time className="calendar-date" dateTime={show.date}>{formatShowDate(show.date)}</time>
               <h2 className="calendar-artist">{name}</h2>
@@ -73,7 +76,6 @@ export default async function DecemberSchedulePage() {
           </a>;
         })}
       </section>}
-      <footer className="calendar-foot">Hotline đặt vé: <a href="tel:0948650259">094 865 02 59</a><br/><a href="/">iextra.net</a> · +1 Extra Music Show</footer>
     </div>
   </main>;
 }
