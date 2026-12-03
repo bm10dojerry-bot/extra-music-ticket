@@ -1,4 +1,19 @@
 // Matched to artist, performance date and the originating 1 EXTRA Page post.
+// The Bell Coffee's three ads use the same 26 December Khắc Việt post.
+export const bellAdsPageId = "872878119252348";
+const bellAds: Readonly<Record<string, string>> = {
+  "122146492869229077": "khac-viet-2612",
+  "120251100906970691": "khac-viet-2612",
+  "120251100933340691": "khac-viet-2612",
+  "120251100942080691": "khac-viet-2612",
+};
+
+export function adsForPage(page: string) {
+  if (page === bellAdsPageId) return bellAds;
+  if (page === "1223940670813189") return verifiedAds;
+  return undefined;
+}
+
 export const verifiedAds:Readonly<Record<string,string>>={
   "122134309485473141": "dinh-dung-2811",
   "120250964684320691": "dinh-dung-2811",

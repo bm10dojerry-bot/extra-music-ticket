@@ -2,7 +2,7 @@ import "server-only";
 import {createHash} from "node:crypto";
 import {staffDb} from "./staff-auth";
 import {listAiSalesShows,type AiSalesShow} from "./ai-sales-checkout";
-import {verifiedAds} from "./messenger-extra-ad-shows";
+import {adsForPage} from "./messenger-extra-ad-shows";
 
 const table="extra_messenger_show_signals";
 const day=86400000;
@@ -27,7 +27,7 @@ export function metaImageURL(v:unknown):URL|null{
  try{const u=new URL(v);return u.protocol==="https:" && !u.username&&!u.password&&!u.port&&!u.hash && /(^|\.)(fbcdn\.net|fbsbx\.com)$/.test(u.hostname)?u:null;}catch{return null;}
 }
 type Signal={actor_key:string;event_key:string;kind:"ad"|"image";occurred_at:string;expires_at:string;show_id:string|null;media_url:string|null};
-async function publishedShows(page:string,adId:string,postId:string){
+async function publishedShows(page:string,adId:string,postId:string,verifiedAds:Readonly<Record<string,string>>){
  const lookups:Promise<string[]>[]=[];
  if(adId && !verifiedAds[adId]){
   const path="extra_marketing_allocations?page_id=eq."+page+"&ad_id=eq."+adId+"&select=extra_marketing_posts!inner(show_id)&limit=2";
@@ -63,10 +63,12 @@ export async function signedSignals(page:string,value:unknown,catalog:()=>Promis
   if(found.id)ids.add(found.id);
   const ref=typeof r.ref==="string"?r.ref.match(/^(?:show[:=]|(?:https:\/\/(?:www\.)?iextra\.net)?\/show\/)?([a-z0-9-]+)$/i)?.[1]:"";
   if(catalogShows.some(s=>s.id===ref))ids.add(ref!);
-  if(page==="1223940670813189"){
-   const post=String(data.post_id??"").replace(/^1223940670813189_/,"");
+  const verifiedAds=adsForPage(page);
+  if(verifiedAds){
+   const rawPost=String(data.post_id??"");
+   const post=rawPost.startsWith(page+"_")?rawPost.slice(page.length+1):rawPost;
    const adId=digits(r.ad_id)?r.ad_id:"",postId=digits(post)?post:"";
-   const saved=await publishedShows(page,adId,postId).catch(()=>[]);
+   const saved=await publishedShows(page,adId,postId,verifiedAds).catch(()=>[]);
    for(const mapped of [verifiedAds[adId],verifiedAds[postId],...saved]){
     if(mapped && catalogShows.some(s=>s.id===mapped))ids.add(mapped);
    }

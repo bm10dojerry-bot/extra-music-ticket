@@ -2,13 +2,15 @@ import "server-only";
 import {listAiSalesShows} from "./ai-sales-checkout";
 import {priceLines,salesPreferences} from "./ai-sales-consultation";
 import {norm,sensitiveQuestion} from "./ai-sales-timeout-policy";
+import {bellAdsPageId} from "./messenger-extra-ad-shows";
+import {bellAdAnswer,bellAdQuestions} from "./khac-viet-itinerary";
 import {customerRequestsHuman, type MessengerSaleMemory} from "./messenger-sale-memory";
 import {readMessengerImage} from "./ai-sales-inbound-image";
 import {recentShowSignal,rememberImageShow,matchShowEvidence} from "./messenger-show-signals";
 
 const marker="[Khách gửi ảnh; chưa đọc nội dung ảnh.]";
 type Message={id:number;sender:string;body:string;staff_name?:string|null;external_message_id?:string|null;created_at?:string};
-type Recognition={showId?:string|null;since?:string;caption?:string;reply?:string;reading?:Awaited<ReturnType<typeof readMessengerImage>>};
+type Recognition={showId?:string|null;since?:string;caption?:string;reply?:string;venuePhoto?:string;reading?:Awaited<ReturnType<typeof readMessengerImage>>};
 export function simplePriceQuestion(body:string){
  return /^(?:(?:da |em oi |cho (?:minh|anh|chi|em) (?:hoi|xin) |xin |cho xin )*)(?:gia(?: ve)?(?: (?:show|dem nhac|chuong trinh))?(?: (?:nay|do))?(?: (?:la )?bao nhieu(?: tien)?| the nao)?|ve(?: gia)? bao nhieu(?: tien)?)(?: (?:a|em|voi|nhe|nhi))*$/.test(norm(body));
 }
@@ -21,7 +23,8 @@ export async function recognizeInquiry(messages:readonly Message[],page:string,p
  const image=isImage?latest:adjacent;
  const signal=await recentShowSignal(page,psid,latest.created_at).catch(()=>null);
  const result:Recognition=signal?{showId:signal.show_id,since:signal.occurred_at}:{};
- if(!signal && !image)return result;
+ const onBell=page===bellAdsPageId;
+ if(!signal && !image && !(onBell && bellAdQuestions(latest.body)))return result;
  let question=isImage?latest.body.slice(marker.length).trim():latest.body;
  // Messenger can deliver one composed message as a text event followed by the attachment.
  if(isImage && !question && previous?.sender==="customer" && simplePriceQuestion(previous.body)){
@@ -50,6 +53,27 @@ export async function recognizeInquiry(messages:readonly Message[],page:string,p
  // Read the customer's own caption separately from any text extracted from an image.
  const memory:MessengerSaleMemory=salesPreferences(scoped.map(m=>m.id===latest.id?{...m,body:question}:m),shows,result.showId);
  const show=shows.find(s=>s.id===(textMatch.id||(!memory.showSelectionUnresolved&&memory.showId)));
+ if(onBell && !image && !result.reply && !memory.humanRequested && !sensitiveQuestion(question)){
+  // Customers often tap several CTA buttons before the one-minute sale delay ends.
+  const lastStaff=messages.findLastIndex(m=>m.sender==="staff");
+  const pending=messages.slice(lastStaff+1).filter(m=>m.sender==="customer" && (!result.since || Date.parse(m.created_at??"")>=Date.parse(result.since)-1000));
+  const batch=pending.map(m=>m.body).join("\n");
+  const topics=bellAdQuestions(batch)||bellAdQuestions(question);
+  if(topics && !memory.showSelectionUnresolved){
+   // On a new thread an exact configured button can arrive without a Meta referral.
+   // Only use the venue's sole show in that case. Unknown ad signals stay ambiguous.
+   const venueShows=shows.filter(item=>item.venueId==="the-bell");
+   const buttonOnly=!signal && topics.exact && lastStaff<0 && pending.every(m=>bellAdQuestions(m.body)?.exact);
+   const selected=show || (buttonOnly && venueShows.length===1 ? venueShows[0] : undefined);
+   if(selected){
+    result.reply=bellAdAnswer(selected,topics.topics,messages,topics.topics.has("price")?priceLines(selected,question):"");
+    if(result.reply){
+     result.showId=selected.id;
+     if(topics.topics.has("venue")) result.venuePhoto="https://iextra.net/the-bell/dia-diem.jpg";
+    }
+   }
+  }
+ }
  if(signal && !show && !result.reply && simplePriceQuestion(question)){
   result.reply="Mình đang xem đêm của ca sĩ nào hoặc ngày nào ạ? Em sẽ gửi đúng giá vé cho mình.";
  }
