@@ -69,7 +69,7 @@ change('  const pageWanted=wantsBookingPage(latest.body,messages);',`  const fri
       await maybeSendHeart(chat.messenger_page_id,chat.messenger_psid,latest.external_message_id,messages,()=>guard(job)).catch(()=>{});
     return;
   }
-  const service=!confirmationProblem?await showServiceReply(latest.body,messages,commentContext?.showId||currentOrder?.showId||latestQuote?.showId).catch(()=>null):null;
+  const service=!confirmationProblem?await showServiceReply(latest.body,messages,(currentOrder?.status==="paid"?currentOrder.showId:null)||commentContext?.showId||currentOrder?.showId||latestQuote?.showId).catch(()=>null):null;
   if(service && !service.continueSales){
     await guard(job);
     await sendInbound({purpose:"reply",body:service.body});
@@ -187,9 +187,30 @@ change('await sendInbound({purpose:"reply",body:"Dạ, báo giá cũ cần kiể
 change('confirmationProblem,commentContext});','confirmationProblem,contactEvidence,commentContext});');
 assert.equal(tsRecovery.createSourceFile(file,worker,tsRecovery.ScriptTarget.Latest,true,tsRecovery.ScriptKind.TS).parseDiagnostics.length,0,"Contact validation worker syntax");
 console.log("[EXTRA AI Sale] Field-specific contact validation integrated; existing reservation and payment guards retained.");
+// A confirmed show choice can receive the itinerary in addition to its normal sales reply.
+// Use the existing guarded outbox, with one key per conversation across jobs and retries.
+change('import "server-only";','import "server-only";\nimport {selectionEvidence,currentKhacVietShow,khacVietItinerary,itineraryHeading,itineraryDedupeKey} from "./khac-viet-itinerary";');
+change('type Action={purpose:', 'type Action={khacVietItinerary?:true;purpose:');
+change('p_dedupe_key:job.id+":"+','p_dedupe_key:action.khacVietItinerary?itineraryDedupeKey(chat.id):job.id+":"+');
+change('  const text=action.purpose==="reply"&&!seatMapUrl?', '  const text=!action.khacVietItinerary&&action.purpose==="reply"&&!seatMapUrl?');
+change('const parts=seatMapUrl?[action.body]:splitAiMessage(', 'const parts=action.khacVietItinerary||seatMapUrl?[action.body]:splitAiMessage(');
+change('splitAiMessage(style&&action.purpose==="reply"?','splitAiMessage(!action.khacVietItinerary&&style&&action.purpose==="reply"?');
+change('  const friendly=friendlyAcknowledgement(latest.body);', [
+  '  if(chat.messenger_page_id==="1223940670813189" && !confirmationProblem && !recognition.reading',
+  '    && (!currentOrder||currentOrder.status==="expired") && !(latestQuote?.sentAt && Date.parse(latestQuote.expiresAt)>Date.now())',
+  '    && (!state||state.status==="in_progress") && !state?.current_order_code && !history.some(m=>m.sender==="staff"&&m.body.includes(itineraryHeading))){',
+  '    const evidence=selectionEvidence(messages);',
+  '    if(evidence && currentKhacVietShow(evidence,await listAiSalesShows())){',
+  '      await guard(job);',
+  '      await sendAiSalesMessage(job,chat,{purpose:"reply",body:khacVietItinerary,khacVietItinerary:true});',
+  '    }',
+  '  }',
+  '  const friendly=friendlyAcknowledgement(latest.body);',
+].join("\n"));
 fs.writeFileSync(file,worker);
 const quickFile="lib/ai-sales-quick-reply.ts";
 const quick=fs.readFileSync(quickFile,"utf8");
 const oldLabel='prices.map(z=>"Hạng "+z+';
 assert.equal(quick.split(oldLabel).length,2);
 fs.writeFileSync(quickFile,'import {tierName} from "./poster-offers";\n'+quick.replace(oldLabel,'prices.map(z=>tierName(show.id,z)+'));
+

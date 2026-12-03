@@ -1,4 +1,4 @@
-import {artistPhotoNotice} from "./show-family-policy";
+import {artistPhotoNotice,khacVietSoundcheck} from "./show-family-policy";
 type ForecastPoint = {time:string;data?:{instant?:{details?:{air_temperature?:number}};next_1_hours?:{details?:{precipitation_amount?:number}}}};
 export type Reminder = {chat_id:string;recipient:string;show_id:string;title:string;artist:string;show_date:string;show_time:string;venue:string;canopy:boolean;kind:"paid"|"pending"|"interest"};
 // Coordinates for locality-level forecasts around the venue, with the locality named in the reply.
@@ -36,5 +36,6 @@ export function dayBeforeText(row:Reminder,forecast:ReturnType<typeof forecastAt
     if(forecast.rain)weather+=row.canopy?" Dự báo có mưa. Ban tổ chức đã xác nhận có rạp và căng tăng che mưa, mình yên tâm nhé.":" Dự báo có mưa, mình chuẩn bị áo mưa cho đường đi nhé.";
     weather+=" Mình xem lại dự báo trước khi đi nhé.";
   }
-  return "🗓️ "+opening+weather+" "+artistPhotoNotice+" Hẹn gặp mình tại đêm nhạc!";
+  const photo=row.show_id==="khac-viet-2612"&&row.show_date==="2026-12-26"?khacVietSoundcheck:artistPhotoNotice;
+  return "🗓️ "+opening+weather+" "+photo+" Hẹn gặp mình tại đêm nhạc!";
 }

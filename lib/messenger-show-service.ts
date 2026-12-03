@@ -1,4 +1,5 @@
 import "server-only";
+import {khacVietDetail,itineraryHeading} from "./khac-viet-itinerary";
 import {staffDb} from "./staff-auth";
 import {listAiSalesShows} from "./ai-sales-checkout";
 import {salesPreferences,priceLines,tierPriceQuestion} from "./ai-sales-consultation";
@@ -23,7 +24,11 @@ function topics(q:string){
 }
 const hasTopic=(t:ReturnType<typeof topics>)=>Object.values(t).some(Boolean);
 export async function showServiceReply(body:string,history:readonly Turn[],known?:string|null){
- if(sensitiveQuestion(body)||customerRequestsHuman(body)||explicitStop(body)||/\b(?:ve (?:bi )?loi|khieu nai|ma ve (?:hong|loi)|chua nhan duoc ve|khong quet duoc)\b/.test(norm(body))||/\b(?:giu ghe|chot ve|chot don|xac nhan dat|doi don)\b/.test(norm(body)))return null;
+ const query=norm(body);
+ // A buyer may mention an existing purchase as context for a logistics question.
+ const logistics=khacVietDetail(body);
+ const safetyText=logistics?query.replace(/\bda mua ve\b/g,""):body;
+ if(sensitiveQuestion(safetyText)||customerRequestsHuman(body)||explicitStop(body)||/\b(?:ve (?:bi )?loi|khieu nai|ma ve (?:hong|loi)|chua nhan duoc ve|khong quet duoc)\b/.test(norm(body))||/\b(?:giu ghe|chot ve|chot don|xac nhan dat|doi don)\b/.test(norm(body)))return null;
  const lastStaff=history.slice(0,-1).findLast(m=>m.sender==="staff");
  let q=body,t=topics(q);
  const asksAgain=lastStaff?.body.includes(clarify);
@@ -31,17 +36,20 @@ export async function showServiceReply(body:string,history:readonly Turn[],known
    const prior=history.slice(0,-1).findLast(m=>m.sender==="customer");
    if(prior&&body.length<85){q=prior.body+" "+body;t=topics(q);}
  }
- if(!hasTopic(t))return null;
+ const itineraryInfo=q===body?logistics:khacVietDetail(q);
+ if(!hasTopic(t)&&!itineraryInfo)return null;
  const s=norm(q),notes:string[]=[];
  const asksIncluded=t.water&&(included.test(s)||/\b(?:ve|tien nuoc|tinh ca|tinh trong)\b/.test(s));
  const asksPrice=tierPriceQuestion(q)||/\b(?:gia ve|gia (?:hang |ve )?vip|ve bao nhieu|bang gia ve)\b/.test(s);
  const asksDrinksPrice=t.water&&/\b(?:gia (?:chai |ly |coc )?(?:nuoc|do uong|thuc uong)|(?:nuoc|do uong|thuc uong)(?: [a-z]+){0,3} (?:gia|bao nhieu)|menu|thuc don|bang gia (?:nuoc|do uong|thuc uong))\b/.test(s);
  const listSongs=/\b(?:danh sach|bai (?:gi|nao)|nhung bai|ca khuc nao|setlist|set list)\b/.test(s);
  const needsSeats=/\b(?:ghe dep|cho (?:nao )?(?:ngoi )?dep|chon ghe|so do(?: ghe)?|con (?:(?:\d+|mot|hai|ba|bon|nam|sau|bay|tam|chin|muoi) )?(?:ghe|ve|cho)|ghe trong|ghe lien nhau|chinh dien|gan san khau|link dat ve|(?:muon|can) (?:mua|dat) (?:(?:\d+|mot|hai|ba|bon|nam|sau|bay|tam|chin|muoi) )?ve|dat ve)\b/.test(s) && !t.access;
- if(t.water && !asksPrice && !asksDrinksPrice && !needsSeats && !t.route && !t.tracks && !t.access && !/ghe|cho ngoi|so do|dat ve|mang|giao|dat truoc/.test(s))return {body:asksIncluded?ticketDrinksReply:drinksCounterReply,continueSales:false};
+ if(t.water && !itineraryInfo && !asksPrice && !asksDrinksPrice && !needsSeats && !t.route && !t.tracks && !t.access && !/ghe|cho ngoi|so do|dat ve|mang|giao|dat truoc/.test(s))return {body:asksIncluded?ticketDrinksReply:drinksCounterReply,continueSales:false};
  const shows=await listAiSalesShows();
- const memory=salesPreferences(history,shows,known);
+ const confirmedByNotice=history.some(m=>m.sender==="staff"&&m.body.includes(itineraryHeading));
+ const memory=salesPreferences(history,shows,known||(confirmedByNotice?"khac-viet-2612":null));
  const show=memory.showSelectionUnresolved?undefined:shows.find(x=>x.id===memory.showId);
+ if(itineraryInfo&&show?.id==="khac-viet-2612"&&show.date==="2026-12-26"&&/^19:00(?::00)?$/.test(show.time)&&show.venueId==="the-bell")notes.push(itineraryInfo);
  const explicitVenue=/\bthe bell\b/.test(s)?"the-bell":/\bccc\b/.test(s)?"ccc":/\b(?:san khau lao cai|cam duong|phu thinh)\b/.test(s)?"laocai":undefined;
  const routeVenue=venues.find(v=>v.id===(show?.venueId||(!memory.showSelectionUnresolved?explicitVenue:undefined)));
  const needsShow=t.tracks||(t.route&&!routeVenue)||asksPrice;
@@ -78,3 +86,4 @@ export async function showServiceReply(body:string,history:readonly Turn[],known
   venuePhoto:t.route && routeVenue?.id==="the-bell" && !/\b(?:dung|khoi|khong (?:can|muon)) (?:gui )?(?:anh|hinh)\b/.test(s)
     ? "https://iextra.net/the-bell/dia-diem.jpg" : undefined};
 }
+

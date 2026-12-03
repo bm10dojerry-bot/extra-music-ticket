@@ -3,17 +3,18 @@ const test=require("node:test"),assert=require("node:assert/strict"),fs=require(
 
 // All conversations are synthetic. Exercise the prepared production entry points
 // with closed in-memory I/O, never with customer accounts or production orders.
-function runtime(question,{prior=[],quoteFailure=false,attemptQuote=false}={}){
+function runtime(question,{prior=[],quoteFailure=false,attemptQuote=false,itinerary=false,paidOrder=false,sentItineraries=new Set()}={}){
  const now=new Date().toISOString();
- const history=[{sender:"staff",staff_name:"EXTRA AI",body:"Mình đang xem đêm nhạc Khắc Việt."},...prior,{sender:"customer",body:question}]
+ const history=[...(paidOrder?[]:[{sender:"staff",staff_name:"EXTRA AI",body:"Mình đang xem đêm nhạc Khắc Việt."}]),...prior,{sender:"customer",body:question}]
    .map((row,i)=>({...row,id:i+1,external_message_id:"fixture-message-"+i,created_at:now}));
  const rows=[...history].reverse();
  const show={id:"khac-viet-2612",artist:"Khắc Việt",title:"Đêm nhạc mẫu",date:"2099-12-26",time:"19:30",venueId:"ccc",venueName:"CCC Sa Pa",venueAddress:"Địa chỉ mẫu đã xác minh",prices:{A:599000,B:499000,C:399000,D:299000},url:"https://iextra.net/show/khac-viet-2612"};
+ if(itinerary)Object.assign(show,{date:"2026-12-26",time:"19:00",venueId:"the-bell",venueName:"The Bell Coffee"});
  const trace={agent:[],fallback:[],sent:[],writes:[],quoteCalls:0,reserveCalls:0,ticketCalls:0,toolResults:[]};
  class CheckoutError extends Error{constructor(code,message){super(message);this.code=code;}}
  const catalog={
   AiCheckoutError:CheckoutError,listAiSalesShows:async()=>[show],getAiLatestQuote:async()=>null,isAiPurchaseConfirmation:()=>false,
-  getAiOrderStatus:async()=>null,getAiPaidTicketDelivery:async()=>{trace.ticketCalls++;throw Error("Unexpected ticket delivery");},
+  getAiOrderStatus:async(chat,code)=>paidOrder&&chat==="fixture-chat"&&code==="fixture-order"?{code,showId:show.id,status:"paid",seats:["C1"],amount:299000}:null,getAiPaidTicketDelivery:async()=>{trace.ticketCalls++;throw Error("Unexpected ticket delivery");},
   getAiSeatSnapshot:async()=>({show,seats:dependency("./venues").seatsFor("ccc"),taken:new Set()}),
   getAiSeatOptions:async()=>{throw Error("Unexpected availability operation");},
   buildAiQuote:async()=>{trace.quoteCalls++;if(quoteFailure)throw new CheckoutError("DATA_UNAVAILABLE","Giá vừa thay đổi; cần kiểm tra lại.");throw Error("Unexpected quote operation");},
@@ -26,11 +27,23 @@ function runtime(question,{prior=[],quoteFailure=false,attemptQuote=false}={}){
    if(options?.method&&options.method!=="GET")trace.writes.push(path);
    if(path.startsWith("extra_support_messages?"))return path.includes("body=eq.")?[]:rows;
    if(path.startsWith("extra_support_chats?"))return [{id:"fixture-chat",show_id:show.id,customer_name:"Khách mẫu",messenger_page_id:"1223940670813189",messenger_psid:"10000001"}];
-   if(path.startsWith("extra_messenger_ai_state?")||path.startsWith("extra_messenger_ai_outbox?")||path.startsWith("extra_messenger_ai_timeout_ledger?"))return [];
+   if(path.startsWith("extra_messenger_ai_state?"))return paidOrder?[{status:"successful",current_order_code:"fixture-order"}]:[];
+   if(path.startsWith("extra_messenger_ai_outbox?")||path.startsWith("extra_messenger_ai_timeout_ledger?"))return [];
    if(path.startsWith("extra_messenger_ai_settings?"))return [{question_quotes_enabled:false}];
    if(path.endsWith("_guard"))return {outcome:"ok"};
-   if(path.endsWith("_begin_send"))return {outcome:"send",outbox_id:"fixture-outbox",send_token:"fixture-send"};
-   if(path.endsWith("_finish_send"))return {outcome:"sent"};
+   if(path.endsWith("_begin_send")){
+    const args=JSON.parse(options.body);
+    if(args.p_dedupe_key.startsWith("itinerary:")){
+     if(sentItineraries.has(args.p_dedupe_key))return {outcome:"already_sent"};
+     return {outcome:"send",outbox_id:args.p_dedupe_key,send_token:"fixture-send"};
+    }
+    return {outcome:"send",outbox_id:"fixture-outbox",send_token:"fixture-send"};
+   }
+   if(path.endsWith("_finish_send")){
+    const args=JSON.parse(options.body);
+    if(args.p_result==="sent"&&args.p_outbox_id.startsWith("itinerary:"))sentItineraries.add(args.p_outbox_id);
+    return {outcome:"sent"};
+   }
    if(path.endsWith("_set_state"))return {outcome:"updated"};
    if(path.endsWith("_handoff"))return {outcome:"updated",mode:"manual"};
    throw Error("Unexpected database operation: "+path);
@@ -42,7 +55,7 @@ function runtime(question,{prior=[],quoteFailure=false,attemptQuote=false}={}){
    startMessengerTyping:async()=>async()=>{},MessengerSendError:class extends Error{},
   },
   "./extra-ticketing":{deliverTickets:async()=>{throw Error("Unexpected ticket mutation");}},
-  "./ai-comment-context":{getCommentContextForChat:async()=>({showId:show.id})},
+  "./ai-comment-context":{getCommentContextForChat:async()=>paidOrder?null:({showId:show.id})},
   "./messenger-recognize-inquiry":{recognizeInquiry:async()=>({})},
   "./ai-sales-seat-advisor":{prepareSeatAdvice:async()=>null,seatAdviceEnabled:()=>false},
   "./ai-sales-checkout":catalog,
@@ -65,7 +78,8 @@ function runtime(question,{prior=[],quoteFailure=false,attemptQuote=false}={}){
   const source=fs.readFileSync("lib/"+name+".ts","utf8");
   const code=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
   const hook=name==="ai-sales"?"\nexports.testInbound=handleInbound;":name==="ai-sales-manual-timeout"?"\nexports.testPlan=plan;":"";
-  new Function("require","module","exports","fetch",code+hook)(dependency,mod,mod.exports,async()=>{throw Error("Network is disabled for playbook fixtures");});
+  const clock=name==="khac-viet-itinerary" ? class extends Date {static now(){return Date.parse("2026-12-03T12:00:00+07:00");}} : Date;
+  new Function("require","module","exports","fetch","Date",code+hook)(dependency,mod,mod.exports,async()=>{throw Error("Network is disabled for playbook fixtures");},clock);
   return modules[id]=mod.exports;
  }
  return {trace,dependency,
@@ -176,3 +190,28 @@ test("timeout email explanation and repeated no-email stay read-only without cla
   assert.equal(r.trace.quoteCalls,0);assert.equal(r.trace.reserveCalls,0);assert.equal(r.trace.ticketCalls,0);
  }
 });
+
+test("confirmed Khắc Việt show sends its approved itinerary once through the real inbound path",async()=>{
+ const sentItineraries=new Set(),options={itinerary:true,sentItineraries};
+ const first=runtime("Dạ em chọn show Khắc Việt ạ",options);
+ await first.normal();
+ const notices=first.trace.sent.filter(body=>body.includes("Lịch trình đêm nhạc Khắc Việt"));
+ assert.equal(notices.length,1);
+ for(const part of ["The Bell Coffee","15h00","Nhà thờ đá","Tu viện cổ","16h30","17h00","đăng ký","chụp hình","18h00","không bao gồm trong vé","19h00","21h30"])assert.ok(notices[0].includes(part),part);
+ assert.equal(sentItineraries.size,1);
+ assert.equal(first.trace.reserveCalls,0);
+ const again=runtime("Đúng rồi em",{...options,prior:[{sender:"staff",body:"Mình chọn show Khắc Việt đúng không ạ?"}]});
+ await again.normal();
+ assert.equal(again.trace.sent.some(body=>body.includes("Lịch trình đêm nhạc Khắc Việt")),false);
+});
+
+test("reopened paid chat gets requested logistics from its verified order without changing it",async()=>{
+ for(const [question,answer] of [["Cho mình xin lịch trình",/15h00[\s\S]*21h30/],["Mình đã mua vé, show diễn mấy giờ?",/19h00 ngày 26\/12\/2026/],["Mình chụp hình với ca sĩ lúc nào?",/17h00–18h00/]]){
+  const r=runtime(question,{itinerary:true,paidOrder:true});
+  await r.normal();
+  assert.match(r.trace.sent.join("\n"),answer);assert.doesNotMatch(r.trace.sent.join("\n"),/25 phút/);
+  assert.equal(r.trace.agent.length,0);assert.equal(r.trace.quoteCalls+r.trace.reserveCalls+r.trace.ticketCalls,0);
+  assert.ok(r.trace.writes.every(path=>/_(?:guard|begin_send|finish_send)$/.test(path)));
+ }
+});
+
