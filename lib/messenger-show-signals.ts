@@ -26,7 +26,7 @@ export function metaImageURL(v:unknown):URL|null{
  if(typeof v!=="string"||v.length>4096)return null;
  try{const u=new URL(v);return u.protocol==="https:" && !u.username&&!u.password&&!u.port&&!u.hash && /(^|\.)(fbcdn\.net|fbsbx\.com)$/.test(u.hostname)?u:null;}catch{return null;}
 }
-type Signal={actor_key:string;event_key:string;kind:"ad"|"image";occurred_at:string;expires_at:string;show_id:string|null;media_url:string|null};
+type Signal={actor_key:string;event_key:string;kind:"ad"|"image";occurred_at:string;expires_at:string;show_id:string|null;media_url:string|null;source_ad_id?:string|null;source_post_id?:string|null;ad_context?:string};
 async function publishedShows(page:string,adId:string,postId:string,verifiedAds:Readonly<Record<string,string>>){
  const lookups:Promise<string[]>[]=[];
  if(adId && !verifiedAds[adId]){
@@ -53,7 +53,7 @@ export async function signedSignals(page:string,value:unknown,catalog:()=>Promis
  }
  const refs=[e.referral,m.referral,p.referral].map(obj).filter(r=>typeof r.source==="string"&&r.source.toUpperCase()==="ADS");
  if(!refs.length)return rows;
- const ids=new Set<string>(),catalogShows=await catalog();
+ const ids=new Set<string>(),adIds=new Set<string>(),postIds=new Set<string>(),catalogShows=await catalog();
  let ambiguous=false;
  for(const r of refs){
   const data=obj(r.ads_context_data);
@@ -62,26 +62,32 @@ export async function signedSignals(page:string,value:unknown,catalog:()=>Promis
   const post=rawPost.startsWith(page+"_")?rawPost.slice(page.length+1):rawPost;
   const adCandidate=r.ad_id??data.ad_id;
   const adId=digits(adCandidate)?adCandidate:"",postId=digits(post)?post:"";
+  if(adId)adIds.add(adId);
+  if(postId)postIds.add(postId);
   if(isMultiShowAd(page,adId)||isMultiShowAd(page,postId)){ambiguous=true;continue;}
-  const found=matchShowEvidence(title,catalogShows);
-  if(!knownCopiedAdLabel(page,adId,title)){
+  const evidence=[data.ad_description,data.ad_body];
+  if(!knownCopiedAdLabel(page,adId,title))evidence.push(title);
+  for(const value of evidence){
+   if(typeof value!=="string"||!value.trim())continue;
+   const found=matchShowEvidence(value.slice(0,2000),catalogShows);
    ambiguous ||= found.ambiguous;
    if(found.id)ids.add(found.id);
   }
   const ref=typeof r.ref==="string"?r.ref.match(/^(?:show[:=]|(?:https:\/\/(?:www\.)?iextra\.net)?\/show\/)?([a-z0-9-]+)$/i)?.[1]:"";
   if(catalogShows.some(s=>s.id===ref))ids.add(ref!);
-  const verifiedAds=adsForPage(page);
-  if(verifiedAds){
-   // A known ended or withdrawn show must not be silently remapped to an active artist.
-   const mappedAd=verifiedAds[adId],mappedPost=verifiedAds[postId];
-   if([mappedAd,mappedPost].some(id=>id&&!catalogShows.some(s=>s.id===id))){ambiguous=true;continue;}
-   const saved=await publishedShows(page,adId,postId,verifiedAds).catch(()=>[]);
-   for(const mapped of [verifiedAds[adId],verifiedAds[postId],...saved]){
-    if(mapped && catalogShows.some(s=>s.id===mapped))ids.add(mapped);
-   }
+  const verifiedAds:Readonly<Record<string,string>>=adsForPage(page)??{};
+  const saved=await publishedShows(page,adId,postId,verifiedAds).catch(()=>[]);
+  for(const mapped of [verifiedAds[adId],verifiedAds[postId],...saved]){
+   if(!mapped)continue;
+   if(catalogShows.some(s=>s.id===mapped))ids.add(mapped);
+   else ambiguous=true;
   }
  }
- rows.push({actor_key,event_key:hash(mid||String(t),...refs.map(r=>String(r.ad_id??obj(r.ads_context_data).ad_id??obj(r.ads_context_data).post_id??r.post_id??r.ref??"")).sort()),kind:"ad",occurred_at,expires_at:new Date(t+7*day).toISOString(),show_id:!ambiguous&&ids.size===1?[...ids][0]:null,media_url:null});
+ const showId=!ambiguous&&ids.size===1?[...ids][0]:null;
+ rows.push({actor_key,event_key:hash(mid||String(t),...refs.map(r=>String(r.ad_id??obj(r.ads_context_data).ad_id??obj(r.ads_context_data).post_id??r.post_id??r.ref??"")).sort()),kind:"ad",occurred_at,
+  expires_at:new Date(t+7*day).toISOString(),show_id:showId,media_url:null,
+  source_ad_id:adIds.size===1?[...adIds][0]:null,source_post_id:postIds.size===1?[...postIds][0]:null,
+  ad_context:showId?"resolved":ambiguous||ids.size>1?"ambiguous":"unknown"});
  return rows;
 }
 export async function recordSignedBatch(page:string,events:unknown[]){

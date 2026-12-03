@@ -5,15 +5,21 @@ import {customerRequestsHuman} from "./messenger-sale-memory";
 import {bellAdQuestions,bellAdAnswer} from "./khac-viet-itinerary";
 
 type Turn={sender:string;body:string;staff_name?:string|null};
+function plainQuestion(body:string){
+ return norm(body)
+  .replace(/^(?:(?:da|em oi|shop oi|ad oi|ban oi|cho (?:minh|anh|chi|em|toi) (?:hoi|xin|biet)|(?:minh|anh|chi|em|toi) (?:muon hoi|muon biet|xin hoi|xin)|cho xin|xin)\s+)+/,"")
+  .replace(/(?:\s+(?:a|em|voi|nhe|nhi|ban|nha|vay|giup minh|duoc khong))+$/,"");
+}
 export function adPriceQuestion(body:string){
- const s=norm(body);
+ const s=plainQuestion(body);
+ if(/^(?:(?:bao gia|bang gia)(?: (?:ve|show|cac hang))?|(?:1|mot) (?:chiec )?ve (?:gia )?(?:bn|bnh|bao nhieu)(?: tien)?|(?:ve|gia ve|ve nay|gia ve nay) (?:het |la |gia )?(?:may tien|nhieu tien|bao nhieu|bn|bnh)(?: tien)?|(?:gia|gia ve) (?:tung hang|cac hang)|ve co nhung muc gia nao)$/.test(s))return true;
  return /^(?:(?:da |em oi |cho (?:minh|anh|chi|em) (?:hoi|xin) |xin |cho xin )*)(?:gia(?: ve)?(?: (?:show|dem nhac|chuong trinh))?(?: (?:nay|do))?(?: (?:la )?(?:bao nhieu(?: tien)?|bn|bnh|the nao|ntn))?|ve(?: gia)? (?:bao nhieu(?: tien)?|bn|bnh)|bao nhieu(?: tien)? (?:mot|1) ve|gia ve xem show cua nghe s[iy])(?: (?:mot nguoi|1 nguoi|vay|a|em|voi|nhe|nhi|ban))*$/.test(s);
 }
 function simpleTopics(body:string){
- const s=norm(body).replace(/^(?:da |em oi |cho (?:anh|chi|em|minh) (?:hoi|xin) |xin |cho xin )+/,"").replace(/ (?:a|em|vay|voi|nhe|nhi|ban|nha)+$/,"");
+ const s=plainQuestion(body);
  const price=adPriceQuestion(body);
  const time=/^(?:(?:show |dem nhac |chuong trinh )?(?:dien|bat dau) (?:luc |tu )?may gio|may gio(?: dien| bat dau)?|gio dien|thoi gian dien(?: ra(?: tu may gio| su kien)?)?|dien (?:hom|ngay) nao|khi nao dien|ngay gio dien|lich dien|dien luc may gio)$/.test(s);
- const venue=/^(?:o dau|dia diem(?: to chuc)?(?: o dau)?|dia chi(?: cu the)?|to chuc o dau|(?:show|dem nhac|san khau|chuong trinh) o dau|dien o dau|dien tai dau)$/.test(s);
+ const venue=/^(?:o dau|dia diem(?: to chuc)?(?: o dau)?|dia chi(?: cu the| to chuc)?|to chuc o dau|(?:show|dem nhac|san khau|chuong trinh) (?:to chuc |dien ra )?o dau|dien o dau|dien tai dau)$/.test(s);
  return {price,time,venue};
 }
 /** Read-only FAQ. The caller is responsible for guarded delivery and human takeover. */
@@ -26,13 +32,19 @@ export function knownShowFaq(show:AiSalesShow,body:string,history:readonly Turn[
   const answer=bellAdAnswer(show,exact.topics,history,exact.topics.has("price")?priceLines(show,body):"",now);
   if(answer)return answer;
  }
- const t=simpleTopics(body);
  const date=show.date.slice(8,10)+"/"+show.date.slice(5,7)+"/"+show.date.slice(0,4);
  const name=show.artist+" ngày "+date;
+ if(/^(?:(?:minh|em|toi|anh|chi) (?:quan tam|muon (?:tim hieu|biet them)(?: thong tin)?) (?:ve )?|(?:cho xin |xin |cho (?:minh|em|toi|anh|chi) (?:xin |biet )?|tu van (?:giup )?)?(?:them )?thong tin (?:ve )?)(?:quang cao|chuong trinh|show|dem nhac|su kien)(?: nay| do)?$/.test(plainQuestion(body))){
+  return "Dạ, đây là đêm nhạc "+name+" tại "+show.venueName+", bắt đầu lúc "+show.time.slice(0,5)+". Mình muốn xem giá vé hay sơ đồ ghế ạ?";
+ }
+ const parts=body.split(/[,;?!\n]+|\s+và\s+/iu).filter(part=>norm(part));
+ const topics=parts.map(simpleTopics);
+ // Leave mixed requests (for example a price and a refund) to the full conversation flow.
+ if(!topics.length||topics.some(t=>!t.price&&!t.time&&!t.venue))return null;
  const lines:string[]=[];
- if(t.price)lines.push("Dạ, giá vé đêm "+name+" tính theo từng người:",priceLines(show,body));
- if(t.time)lines.push("Đêm nhạc "+name+" bắt đầu lúc "+show.time.slice(0,5)+".");
- if(t.venue&&show.venueName&&show.venueAddress)lines.push("Đêm nhạc "+name+" tổ chức tại "+show.venueName+" – "+show.venueAddress+".");
+ if(topics.some(t=>t.price))lines.push("Dạ, giá vé đêm "+name+" tính theo từng người:",priceLines(show,body));
+ if(topics.some(t=>t.time))lines.push("Đêm nhạc "+name+" bắt đầu lúc "+show.time.slice(0,5)+".");
+ if(topics.some(t=>t.venue)&&show.venueName&&show.venueAddress)lines.push("Đêm nhạc "+name+" tổ chức tại "+show.venueName+" – "+show.venueAddress+".");
  return lines.length?lines.join("\n"):null;
 }
 export function upcomingShowChoices(shows:readonly AiSalesShow[]){
