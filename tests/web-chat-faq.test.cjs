@@ -109,3 +109,54 @@ test("later customer message, changed catalog at send time, and disabled setting
   process.env.VERCEL_ENV="preview";
   assert.equal((await harness().runWebChatFaq()).eligible,0);
 });
+
+test("the public website POST stores the first customer message without sending an immediate AI reply", async () => {
+  const {NextRequest} = require("next/server");
+  const h = harness();
+  const chatId="11111111-1111-4111-8111-111111111111";
+  let chat;
+  let saved=[];
+  const receives=[];
+  const web = require("next/server");
+  const mock = {
+    "next/server":web, "node:crypto":require("node:crypto"),
+    "../../../../lib/show-data":{loadShows:async()=>[show]},
+    "../../../../lib/web-chat-faq":h,
+    "../../../../lib/staff-auth":{staffDb:async (endpoint,init) => {
+      if (endpoint.startsWith("extra_support_chats?select=")) {
+        const inserted=JSON.parse(init.body);
+        chat={id:chatId,...inserted,status:"open",ai_mode:"auto",ai_admin_paused:false,
+          assigned_staff_id:null,last_customer_at:null,web_source_context:null};
+        return [chat];
+      }
+      if (endpoint.startsWith("extra_support_chats?id=")) return [chat];
+      if (endpoint.startsWith("extra_support_messages?")) return saved;
+      assert.equal(endpoint,"rpc/extra_web_receive");
+      const received=JSON.parse(init.body);
+      receives.push(received);
+      saved=[customer(received.p_body)];
+      return true;
+    }}
+  };
+  const route={exports:{}};
+  const compiled=ts.transpileModule(fs.readFileSync("app/api/public/support-chat/route.ts","utf8"),{
+    compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}
+  }).outputText;
+  new Function("require","module","exports",compiled)(key=>{assert.ok(key in mock,key);return mock[key];},route,route.exports);
+  const post=(data) => route.exports.POST(new NextRequest("https://iextra.net/api/public/support-chat",{
+    method:"POST",headers:{origin:"https://iextra.net",host:"iextra.net",referer:"https://iextra.net/?ad_id=120251047073530691","content-type":"application/json"},
+    body:JSON.stringify(data)
+  }));
+  let response=await post({message:"Giá vé?"});
+  assert.equal(response.status,200);
+  const result=await response.json();
+  assert.deepEqual(result.messages.map(m=>m.sender),["customer"]);
+  assert.deepEqual(receives[0],{p_chat_id:chatId,p_body:"Giá vé?",p_source:source,p_hold:true,p_human:false});
+  response=await post({chatId,token:"0".repeat(64),message:"Giá vé?"});
+  assert.equal(response.status,401);
+  assert.equal(receives.length,1);
+  response=await post({chatId,token:result.token,message:"Gặp nhân viên"});
+  assert.equal(response.status,200);
+  assert.equal(receives[1].p_hold,false);
+  assert.equal(receives[1].p_human,true);
+});
