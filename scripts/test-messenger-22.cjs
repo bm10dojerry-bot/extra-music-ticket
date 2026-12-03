@@ -76,11 +76,16 @@ async function inbox(body,prior=[],paid=false,scenario={}){
    const name=id.slice(2),m={exports:{}};
    const file=fs.readFileSync('lib/'+name+'.ts','utf8');
    const c=ts.transpileModule(file,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
-   new Function('require','module','exports',c+(name==='ai-sales'?'\nexports.testInbound=handleInbound;':''))(dependency,m,m.exports);
+   const clock=name==='khac-viet-itinerary' && scenario.bell ? class extends Date {static now(){return Date.parse('2026-12-04T00:00:00+07:00');}} : Date;
+   new Function('require','module','exports','Date',c+(name==='ai-sales'?'\nexports.testInbound=handleInbound;':''))(dependency,m,m.exports,clock);
    return modules[id]=m.exports;
  }
  const {testInbound}=dependency('./ai-sales');
- await testInbound({id:'job',chat_id:'chat',source_message_id:rows[0].id,lease_token:'test'},{id:'chat',messenger_page_id:'1223940670813189',messenger_psid:'10000001',last_customer_at:new Date().toISOString()});
+ if(scenario.bell){
+   const fetchShows=modules['./ai-sales-checkout'].listAiSalesShows;
+   modules['./ai-sales-checkout'].listAiSalesShows=async()=>(await fetchShows()).map(s=>s.id==='khac-viet-2612'?{...s,time:'19:00',venueAddress:'cạnh Tu viện cổ Tả Phìn, Sa Pa'}:s);
+ }
+ await testInbound({id:'job',chat_id:'chat',source_message_id:rows[0].id,lease_token:'test'},{id:'chat',messenger_page_id:scenario.bell?'872878119252348':'1223940670813189',messenger_psid:'10000001',last_customer_at:new Date().toISOString()});
  return posted;
 }
 test('real worker entry paths: choices in chat, requested page, attachment and transactional ticket',async()=>{
@@ -125,6 +130,14 @@ test('signed ad sources are scoped to the same Page and sender; conflicting date
  const page='1223940670813189',now=Date.now(),shows=[{artist:'Đình Dũng',id:'dinh-dung-2811',date:'2026-11-28'},{artist:'Khắc Việt',id:'khac-viet-2612',date:'2026-12-26'}];
  const r={source:'ADS',ad_id:'120250663161090420',ads_context_data:{ad_title:'1 EXTRA'}};
  const evt={sender:{id:'10000123'},recipient:{id:page},timestamp:now};
+ const bell='872878119252348';
+ const mapped=async(p,ref)=>(await sig.signedSignals(p,{...evt,recipient:{id:p},referral:{source:'ADS',...ref}},async()=>shows,now))[0]?.show_id;
+ for(const ad_id of ['120251100906970691','120251100933340691','120251100942080691']){
+   assert.equal(await mapped(bell,{ad_id}),shows[1].id);
+   assert.equal(await mapped(page,{ad_id}),null);
+ }
+ assert.equal(await mapped(bell,{ads_context_data:{post_id:bell+'_122146492869229077'}}),shows[1].id);
+ assert.equal(await mapped(bell,{ad_id:'120251100906970691',ads_context_data:{ad_title:'Đình Dũng 28/11'}}),null);
  for(const e of [{referral:r},{message:{mid:'m_ok',referral:r}},{postback:{referral:r}},{referral:{...r,ad_id:'12345678901',ads_context_data:{ad_title:'ĐÌNH DŨNG HẸN GẶP BẠN TẠI KHÔNG GIAN VĂN HOÁ CCC SA PA'}}}]){
   assert.equal((await sig.signedSignals(page,{...evt,...e},async()=>shows,now))[0].show_id,shows[0].id);
  }
@@ -317,4 +330,39 @@ test('the new Khac Viet location includes the venue photo only in the relevant p
  assert.equal(location.filter(x=>x==='[image]').length,1);
  assert.ok(!(await ask('Địa chỉ Đình Dũng ở đâu?')).includes('[image]'));
  assert.ok(!(await ask('Giá vé Khắc Việt bao nhiêu?')).includes('[image]'));
+});
+
+test('The Bell answers real ad questions with live prices and the approved travel plan',async()=>{
+ const ad={fresh:true,bell:true,signal:'khac-viet-2612'};
+ const cases=[
+  ['Giá vé xem show của Khắc Việt ?', ['Khắc Việt','599.000','449.000','399.000','299.000','Nhà thờ đá']],
+  ['Địa điểm tổ chức có đưa đón không ?', ['Tả Phìn','15h00','Nhà thờ đá','21h30']],
+  ['Thời gian diễn ra từ mấy giờ ?', ['26/12/2026','19h00','15h00','21h30']],
+  ['Có phục vụ ăn tối trước buổi biểu diễn không ?', ['18h00–19h00','khu check-in','không bao gồm trong vé']],
+  ['Thời gian soud check là mấy giờ ?', ['17h00–18h00','đăng ký','chụp hình']],
+  ['Thời gian sound check là mấy giờ?', ['17h00–18h00']],
+  ['Giá vé xem show của nghệ sỹ?', ['599.000','Nhà thờ đá']],
+  ['Thời gian diễn ra sự kiện?', ['19h00','21h30']],
+  ['Địa điểm tổ chức ở đâu?', ['Tả Phìn','Nhà thờ đá']],
+  ['Di chuyển như thế nào?', ['15h00','Nhà thờ đá','21h30']],
+  ['Xin địa chỉ cụ thể và giá vé', ['Tả Phìn','599.000']],
+  ['Đã bao gồm nc chưa bạn', ['không bao gồm nước uống','quầy pha chế']],
+  ['quán có menu đồ uống ko ạ', ['thực đơn','quầy pha chế']],
+  ['Có thể mua vé trực tiếp ở đâu?', ['Messenger','điểm bán']],
+  ['Đặt vé như thế nào vậy?', ['kiểm tra ghế còn trống']],
+  ['Giá vé bao gồm gì chưa vậy', ['Quà','không bao gồm nước uống','ẩm thực']],
+  ['Giá vé bao nhiêu một người?', ['599.000','299.000']]
+ ];
+ for(const [question,facts] of cases){
+   const reply=(await inbox(question,[],false,ad)).join(' ');
+   for(const fact of facts)assert.ok(reply.includes(fact),question+' / '+fact);
+ }
+ for(const [question,facts] of cases.slice(0,5)){
+   const reply=(await inbox(question,[],false,{fresh:true,bell:true})).join(' ');
+   for(const fact of facts)assert.ok(reply.includes(fact),'button without ad: '+question+' / '+fact);
+ }
+ const both=(await inbox('Thời gian diễn ra sự kiện?', ['Giá vé xem show của nghệ sỹ?'], false, ad)).join(' ');
+ assert.match(both,/599\.000/);
+ const switched=(await inbox('Giá vé VIP Đình Dũng bao nhiêu?',[],false,ad)).join(' ');
+ assert.match(switched,/349\.000/);assert.doesNotMatch(switched,/Nhà thờ đá/);
 });

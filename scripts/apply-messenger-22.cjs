@@ -49,6 +49,10 @@ change('  const style:{customer:string;', `  await guard(job);
 change('  if(process.env.EXTRA_AI_SALE_INBOUND_IMAGE', `  if(recognition.reply){
     await guard(job);
     await sendInbound({purpose:"reply",body:recognition.reply});
+    if(recognition.venuePhoto){
+      await guard(job);
+      await sendInbound({purpose:"reply",body:"[Ảnh địa điểm The Bell Coffee]"},recognition.venuePhoto);
+    }
     return;
   }
   if(process.env.EXTRA_AI_SALE_INBOUND_IMAGE`);
@@ -189,16 +193,16 @@ assert.equal(tsRecovery.createSourceFile(file,worker,tsRecovery.ScriptTarget.Lat
 console.log("[EXTRA AI Sale] Field-specific contact validation integrated; existing reservation and payment guards retained.");
 // A confirmed show choice can receive the itinerary in addition to its normal sales reply.
 // Use the existing guarded outbox, with one key per conversation across jobs and retries.
-change('import "server-only";','import "server-only";\nimport {selectionEvidence,currentKhacVietShow,khacVietItinerary,itineraryHeading,itineraryDedupeKey} from "./khac-viet-itinerary";');
+change('import "server-only";','import "server-only";\nimport {selectionEvidence,currentKhacVietShow,khacVietItinerary,itineraryHeading,itineraryDedupeKey,introducedBellTravel} from "./khac-viet-itinerary";');
 change('type Action={purpose:', 'type Action={khacVietItinerary?:true;purpose:');
 change('p_dedupe_key:job.id+":"+','p_dedupe_key:action.khacVietItinerary?itineraryDedupeKey(chat.id):job.id+":"+');
 change('  const text=action.purpose==="reply"&&!seatMapUrl?', '  const text=!action.khacVietItinerary&&action.purpose==="reply"&&!seatMapUrl?');
 change('const parts=seatMapUrl?[action.body]:splitAiMessage(', 'const parts=action.khacVietItinerary||seatMapUrl?[action.body]:splitAiMessage(');
 change('splitAiMessage(style&&action.purpose==="reply"?','splitAiMessage(!action.khacVietItinerary&&style&&action.purpose==="reply"?');
 change('  const friendly=friendlyAcknowledgement(latest.body);', [
-  '  if(chat.messenger_page_id==="1223940670813189" && !confirmationProblem && !recognition.reading',
+  '  if((chat.messenger_page_id==="1223940670813189" || chat.messenger_page_id==="872878119252348") && !confirmationProblem && !recognition.reading',
   '    && (!currentOrder||currentOrder.status==="expired") && !(latestQuote?.sentAt && Date.parse(latestQuote.expiresAt)>Date.now())',
-  '    && (!state||state.status==="in_progress") && !state?.current_order_code && !history.some(m=>m.sender==="staff"&&m.body.includes(itineraryHeading))){',
+  '    && (!state||state.status==="in_progress") && !state?.current_order_code && !(chat.messenger_page_id==="872878119252348" && introducedBellTravel(history)) && !history.some(m=>m.sender==="staff"&&m.body.includes(itineraryHeading))){',
   '    const evidence=selectionEvidence(messages);',
   '    if(evidence && currentKhacVietShow(evidence,await listAiSalesShows())){',
   '      await guard(job);',
