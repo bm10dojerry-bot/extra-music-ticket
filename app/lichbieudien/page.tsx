@@ -27,10 +27,11 @@ const css = `
 .extra-calendar .calendar-card {min-width:0;display:flex;flex-direction:column;background:#1e1115;border:1px solid #75404b;border-radius:12px;overflow:hidden;color:#fff;text-decoration:none;box-shadow:0 6px 24px #0005;}
 .extra-calendar .calendar-card:hover {border-color:#ffd38d;}
 .extra-calendar .calendar-card:focus-visible {outline:3px solid #f5cf81;outline-offset:3px;}
-.extra-calendar .calendar-poster {position:relative;flex:none;width:100%;aspect-ratio:2/3;overflow:hidden;display:grid;place-items:center;text-align:center;padding:12px;color:#ebc7a2;background:#17090d;}
+.extra-calendar .calendar-poster {position:relative;container-type:inline-size;flex:none;width:100%;aspect-ratio:2/3;overflow:hidden;display:grid;place-items:center;text-align:center;padding:12px;color:#ebc7a2;background:#17090d;}
 .extra-calendar .calendar-poster img {position:absolute;inset:0;display:block;width:100%;height:100%;object-fit:cover;object-position:center 10%;}
 /* The Thái Học artwork includes a contact strip below the venue. */
 .extra-calendar .calendar-poster img[data-crop-contact] {transform:scale(1.12);transform-origin:top center;}
+.extra-calendar .poster-venue {position:absolute;top:86.2%;left:15%;width:70%;height:6.2%;display:grid;place-items:center;border:1px solid #edbc77;border-radius:999px;background:#36100d;color:#fff4dc;font-size:6cqi;line-height:1;font-weight:700;}
 .extra-calendar .calendar-info {flex:1;padding:10px;display:flex;flex-direction:column;gap:6px;}
 .extra-calendar .calendar-date {color:#f5cf81;font-size:12px;font-weight:800;letter-spacing:.03em;}
 .extra-calendar .calendar-artist {font-size:clamp(14px,3.7vw,21px);line-height:1.2;margin:0;font-weight:800;color:#fff;}
@@ -59,13 +60,16 @@ export default async function DecemberSchedulePage() {
       <section className="calendar-grid" aria-label="Các đêm nhạc tháng 12">
         {shows.map(show => {
           const venue = venues.find(v => v.id === show.venue);
-          const venueName = venue?.id === "the-bell" ? "The Bell Coffee – Sa Pa" : venue?.id === "ccc" ? "CCC Sa Pa" : venue?.name || "Địa điểm đang cập nhật";
+          const venueName = venue?.id === "ccc" ? "CCC Sa Pa" : venue?.name || "Địa điểm đang cập nhật";
+          // This poster has the region printed in its venue field.
+          const replacePrintedVenue = show.posterUrl?.includes("/khac-viet-2612/c5dbadcf-c361-4054-9145-986db5a79377.jpg");
           const name = labels[show.id] || show.artist;
           const action = show.status === "ended" ? "Xem thông tin" : show.status === "sold_out" ? "Đã hết vé · Chi tiết" : show.status === "pending" ? "Xem thông tin" : show.status === "live" ? "Đang diễn · Chi tiết" : "ĐẶT VÉ →";
-          return <a key={show.id} className="calendar-card" href={"/show/" + encodeURIComponent(show.id)} aria-label={name + " – " + formatShowDate(show.date) + " – " + action}>
+          return <a key={show.id} className="calendar-card" href={"/show/" + encodeURIComponent(show.id)} aria-label={name + " – " + formatShowDate(show.date) + " – " + venueName + " – " + action}>
             <div className="calendar-poster">
               {show.posterUrl ? <img src={show.posterUrl} alt={"Poster " + name} loading="lazy" decoding="async"
                 data-crop-contact={show.posterUrl.includes("/e221b361-0cec-4f1f-adb5-74dc8dd29a54.jpg") || undefined}/> : name}
+              {replacePrintedVenue && <span className="poster-venue" aria-hidden="true">{venueName}</span>}
             </div>
             <div className="calendar-info">
               <time className="calendar-date" dateTime={show.date}>{formatShowDate(show.date)}</time>
