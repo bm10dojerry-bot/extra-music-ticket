@@ -70,3 +70,9 @@ test("existing Sale reports, reservation and customer/payment routes still reach
     ["/api/payments/sepay/status?code=EX0000000000000001","GET"],
   ])passed(middleware(request(pathname,"sale.iextra.net",method)));
 });
+
+test("Sale ticket lookup and reconciliation reach the staff route on its exact path",async()=>{
+  for(const method of ["POST","PATCH"])passed(middleware(request("/api/staff/ticket-diagnostics","sale.iextra.net",method)));
+  await blocked(middleware(request("/api/staff/ticket-diagnostics/other")));
+  await blocked(middleware(request("/api/staff/ticket-diagnostics","checkin.iextra.net")));
+});
