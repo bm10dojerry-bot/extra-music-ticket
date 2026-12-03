@@ -18,9 +18,21 @@ export async function managedMessengerPageIds(onlyPage?: string): Promise<string
   const filter = onlyPage ? "&page_id=eq." + onlyPage : "";
   for (let offset = 0; ; offset += batchSize) {
     const path = "rpc/extra_facebook_managed_pages?order=page_id&limit=" + batchSize + "&offset=" + offset + filter;
-    const rows: unknown = await staffDb(path, {
-      method: "POST", body: "{}", signal: AbortSignal.timeout(6000),
-    });
+    let rows:unknown;
+    try {
+      rows = await staffDb(path, {method:"POST", body:"{}", signal:AbortSignal.timeout(6000)});
+    } catch (error) {
+      const {missingFacebookRpc,getFacebookPageConnectionStatus,FACEBOOK_PAGE_ID} = await import("./facebook-page-connection");
+      if (!missingFacebookRpc(error)) throw error;
+      const legacy = new Set<string>();
+      if ((!onlyPage || onlyPage===bellPageId) && bellPageToken()) legacy.add(bellPageId);
+      if ((!onlyPage || onlyPage===FACEBOOK_PAGE_ID) && process.env.META_MESSENGER_PAGE_ID===FACEBOOK_PAGE_ID) {
+        const status = await getFacebookPageConnectionStatus();
+        if (!status) throw new Error("Primary Messenger Page registry is unavailable");
+        if ((status.mode==="stored" && status.connected && !status.expired) || (status.mode==="env" && process.env.META_MESSENGER_PAGE_ACCESS_TOKEN)) legacy.add(FACEBOOK_PAGE_ID);
+      }
+      return [...legacy];
+    }
     if (!Array.isArray(rows)) throw new Error("Messenger Page registry is unavailable");
     for (const row of rows) {
       if (typeof row?.page_id !== "string" || !/^[0-9]{5,40}$/.test(row.page_id)) continue;

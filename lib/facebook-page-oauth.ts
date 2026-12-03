@@ -60,10 +60,11 @@ export async function startFacebookPageAuthorization(req:NextRequest):Promise<Ne
   const requested=req.nextUrl.searchParams.getAll("pageId");
   if(requested.length>1||(requested.length===1&&!validFacebookPageId(requested[0])))return failure("page_missing",400);
   const pageId=requested[0]??FACEBOOK_PAGE_ID;
-  const state="fbpage."+randomBytes(32).toString("hex"),binding=randomBytes(32).toString("base64url");
-  const saved=await facebookConnectionRpc("oauth_start",{
+  const managed=pageId!==FACEBOOK_PAGE_ID;
+  const state=(managed?"fbmanaged.":"fbpage.")+randomBytes(32).toString("hex"),binding=randomBytes(32).toString("base64url");
+  const saved=await facebookConnectionRpc(managed?"managed_oauth_start":"oauth_start",{
    p_state_hash:facebookHash("oauth-state",state),p_browser_hash:facebookBrowserSessionHash(binding,actor.session),
-   p_callback_browser_hash:facebookHash("callback-browser",binding),p_authorized_by:actor.id,p_origin:FACEBOOK_ADMIN_ORIGIN,p_page_id:pageId,
+   p_callback_browser_hash:facebookHash("callback-browser",binding),p_authorized_by:actor.id,p_origin:FACEBOOK_ADMIN_ORIGIN,...(managed?{p_page_id:pageId}:{}),
   });
   if(saved.outcome!=="started")return failure("unavailable");
   const url=new URL("https://www.facebook.com/"+config.apiVersion+"/dialog/oauth");
@@ -237,10 +238,12 @@ async function completeFacebookAuthorization(req:NextRequest,binding:string):Pro
  if(!validFacebookState(state))return facebookCallbackRedirect("invalid_state");
  const actor=await currentAdmin(req);if(!actor)return facebookCallbackRedirect("admin_required");
  const appConfig=getFacebookOAuthConfig();if(!appConfig)return facebookCallbackRedirect("not_configured");
- const attempt=await facebookConnectionRpc("oauth_consume",{p_state_hash:facebookHash("oauth-state",state),p_browser_hash:facebookBrowserSessionHash(binding,actor.session),p_authorized_by:actor.id,p_origin:FACEBOOK_ADMIN_ORIGIN});
+ const managed=state.startsWith("fbmanaged.");
+ const attempt=await facebookConnectionRpc(managed?"managed_oauth_consume":"oauth_consume",{p_state_hash:facebookHash("oauth-state",state),p_browser_hash:facebookBrowserSessionHash(binding,actor.session),p_authorized_by:actor.id,p_origin:FACEBOOK_ADMIN_ORIGIN});
  if(attempt.outcome!=="consumed"||attempt.authorized_by!==actor.id||!validFacebookVersion(attempt.attempt_id)||!validFacebookVersion(attempt.exchange_token)||!validFacebookVersion(attempt.expected_version))return facebookCallbackRedirect("invalid_state");
- if(!validFacebookPageId(attempt.page_id))return facebookCallbackRedirect("invalid_state");
- const config={...appConfig,pageId:attempt.page_id};
+ const pageId=managed?attempt.page_id:FACEBOOK_PAGE_ID;
+ if(!validFacebookPageId(pageId)||(managed&&pageId===FACEBOOK_PAGE_ID))return facebookCallbackRedirect("invalid_state");
+ const config={...appConfig,pageId};
  if(attempt.callback_result==="cancelled"||attempt.callback_result==="oauth_failed")return facebookCallbackRedirect(attempt.callback_result);
  if(attempt.callback_result!=="code"||typeof attempt.code_cipher!=="string")return facebookCallbackRedirect("invalid_state");
  let code:string;try{code=openFacebookSecret(attempt.code_cipher,"oauth-code");}catch{return facebookCallbackRedirect("invalid_state");}
@@ -260,11 +263,11 @@ async function completeFacebookAuthorization(req:NextRequest,binding:string):Pro
   p_verified_metadata:{app_id:FACEBOOK_APP_ID,page_id:config.pageId,granted_scopes:[...new Set(metadata.scopes.filter(scope=>(FACEBOOK_REQUIRED_PAGE_SCOPES as readonly string[]).includes(scope)||scope==="business_management"))],verified_at:new Date().toISOString(),token_expires_at:metadata.expiresAt,data_access_expires_at:metadata.dataAccessExpiresAt},
  };
  let saved:Json;
- try{saved=await facebookConnectionRpc("oauth_finish",finishArgs);}
+ try{saved=await facebookConnectionRpc(managed?"managed_oauth_finish":"oauth_finish",finishArgs);}
  catch{
   // The DB may have committed before its response was lost. Reuse the exact
   // receipt and ciphertext; never repeat the provider code exchange or writes.
-  saved=await facebookConnectionRpc("oauth_finish",finishArgs);
+  saved=await facebookConnectionRpc(managed?"managed_oauth_finish":"oauth_finish",finishArgs);
  }
  if(saved.outcome!=="connected"||!validFacebookVersion(saved.version))return facebookCallbackRedirect("connection_changed");
  // Refresh connection diagnostics even while the user has paused the worker.
@@ -295,7 +298,7 @@ export async function handleFacebookPageCallback(req:NextRequest):Promise<NextRe
   if(error&&code)return facebookCallbackRedirect("invalid_state");
   const result=error?(error==="access_denied"?"cancelled":"oauth_failed"):"code";
   if(result==="code"&&(!code||code.length>8192||/[^\x21-\x7e]/.test(code)))return facebookCallbackRedirect("oauth_failed");
-  const staged=await facebookConnectionRpc("oauth_stage_callback",{p_state_hash:facebookHash("oauth-state",state),p_callback_browser_hash:facebookHash("callback-browser",binding),p_code_cipher:result==="code"?sealFacebookSecret(code,"oauth-code"):null,p_callback_result:result});
+  const staged=await facebookConnectionRpc(state.startsWith("fbmanaged.")?"managed_oauth_stage_callback":"oauth_stage_callback",{p_state_hash:facebookHash("oauth-state",state),p_callback_browser_hash:facebookHash("callback-browser",binding),p_code_cipher:result==="code"?sealFacebookSecret(code,"oauth-code"):null,p_callback_result:result});
   if(staged.outcome!=="staged")return facebookCallbackRedirect("invalid_state");
   return continuationLanding(state);
  }catch(error){return facebookCallbackRedirect(error instanceof FacebookAuthorizationError?error.code:"unavailable");}

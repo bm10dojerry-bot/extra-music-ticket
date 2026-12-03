@@ -15,11 +15,11 @@ const DOMAIN="extra.facebook-page-connection.v1";
 const UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 type SecretPurpose="page-token"|"oauth-code";
 type Json=Record<string,unknown>;
-export type FacebookPageCredential={pageId:string;pageToken:string;source:"env"|"stored";version:string};
+export type FacebookPageCredential={pageId:string;pageToken:string;source:"env"|"stored";version:string|null};
 export type FacebookOAuthConfig={appId:string;pageId:string;appSecret:string;verifyToken:string;apiVersion:string;configurationId:string|null};
 export type FacebookPageConnectionStatus={mode:"env"|"stored"|"disabled";version:string;connected:boolean;expired:boolean;verifiedAt:string|null;grantedScopes:string[]}|null;
 export const facebookObject=(value:unknown):Json|null=>value!==null&&typeof value==="object"&&!Array.isArray(value)?value as Json:null;
-export const validFacebookState=(value:string)=>/^fbpage\.[a-f0-9]{64}$/.test(value);
+export const validFacebookState=(value:string)=>/^fb(?:page|managed)\.[a-f0-9]{64}$/.test(value);
 export const validFacebookBrowserBinding=(value:string)=>/^[A-Za-z0-9_-]{43}$/.test(value);
 export const validFacebookVersion=(value:unknown):value is string=>typeof value==="string"&&UUID.test(value);
 export const validFacebookToken=(value:unknown):value is string=>typeof value==="string"&&value.length>=20&&value.length<=8192&&!/[\s\u0000-\u001f\u007f]/.test(value);
@@ -67,7 +67,12 @@ export function isFacebookAdminOrigin(requestUrl:string,headers:Pick<Headers,"ge
   (!headers.get("sec-fetch-site")||headers.get("sec-fetch-site")==="same-origin");}catch{return false;}
 }
 
-const RPC_NAMES=new Set(["oauth_start","oauth_stage_callback","oauth_consume","oauth_finish","connection_secret","connection_status"]);
+const RPC_NAMES=new Set(["oauth_start","oauth_stage_callback","oauth_consume","oauth_finish",
+ "managed_oauth_start","managed_oauth_stage_callback","managed_oauth_consume","managed_oauth_finish","connection_secret","connection_status"]);
+export function missingFacebookRpc(error:unknown):boolean{
+ return error instanceof Error&&/^Database 404 \{[^}]*"code"\s*:\s*"PGRST202"/.test(error.message);
+}
+class MissingConnectionFunction extends Error{}
 /** Fixed service-role RPCs only; raw database errors are never propagated. */
 export async function facebookConnectionRpc(name:string,args:Json={}):Promise<Json>{
  if(!RPC_NAMES.has(name))throw Error("Unknown Facebook connection operation");
@@ -75,7 +80,7 @@ export async function facebookConnectionRpc(name:string,args:Json={}):Promise<Js
   const response=facebookObject(await staffDb("rpc/extra_facebook_"+name,{method:"POST",body:JSON.stringify(args),signal:AbortSignal.timeout(10_000)}));
   if(!response)throw Error();
   return response;
- }catch{throw Error("Facebook connection storage is unavailable");}
+ }catch(error){if(missingFacebookRpc(error))throw new MissingConnectionFunction();throw Error("Facebook connection storage is unavailable");}
 }
 function validExpiry(value:unknown):boolean{
  return value===null||(typeof value==="string"&&Number.isFinite(Date.parse(value))&&Date.parse(value)>Date.now());
@@ -88,7 +93,18 @@ function validVerifiedAt(value:unknown):value is string{
 export async function resolveFacebookPageCredential(pageId=FACEBOOK_PAGE_ID):Promise<FacebookPageCredential|null>{
  try{
   if(!validFacebookPageId(pageId))return null;
-  const row=await facebookConnectionRpc("connection_secret",{p_page_id:pageId});
+  let row:Json;
+  try{row=await facebookConnectionRpc("connection_secret",pageId===FACEBOOK_PAGE_ID?{}:{p_page_id:pageId});}
+  catch(error){
+   if(pageId!=="872878119252348"||!(error instanceof MissingConnectionFunction))return null;
+   // A partial schema rollout may already know that the legacy Bell grant was disabled.
+   try{
+    const records=await staffDb("rpc/extra_facebook_managed_pages?page_id=eq."+pageId,{method:"POST",body:"{}",signal:AbortSignal.timeout(6000)});
+    if(!Array.isArray(records)||!records.some(r=>r.page_id===pageId&&r.credential_mode==="env"))return null;
+   }catch(registryError){if(!missingFacebookRpc(registryError))return null;}
+   const token=process.env.META_THE_BELL_PAGE_ACCESS_TOKEN?.trim();
+   return validFacebookToken(token)?{pageId,pageToken:token,source:"env",version:null}:null;
+  }
   if(row.outcome!=="available"||row.app_id!==FACEBOOK_APP_ID||row.page_id!==pageId||!validFacebookVersion(row.version))return null;
   if(row.mode==="env"){
    const token=pageId===FACEBOOK_PAGE_ID&&pageId===process.env.META_MESSENGER_PAGE_ID

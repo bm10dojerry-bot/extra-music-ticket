@@ -80,3 +80,63 @@ test('verified subscriptions use the newly connected Page without subscribing an
   assert.equal(hits.length,4);
  }finally{global.fetch=original;}
 });
+
+test('missing rollout RPCs preserve primary and Bell only and never revive a disabled Bell grant',async()=>{
+ const oldBell=process.env.META_THE_BELL_PAGE_ACCESS_TOKEN,oldPrimary=process.env.META_MESSENGER_PAGE_ID;
+ const bell='872878119252348';
+ process.env.META_MESSENGER_PAGE_ID=primary;process.env.META_THE_BELL_PAGE_ACCESS_TOKEN='fixture-only-page-token-for-bell';
+ const noFunction=Object.assign(new Error('Database 404 {"code":"PGRST202","details":"function absent"}'),{});
+ const version='00000000-0000-4000-8000-000000000001';
+ let mode='missing',readPrimary=false,permissionFailure=false;
+ const store={staffDb:async(path,init)=>{
+  if(path==='rpc/extra_facebook_connection_status'){
+   return {outcome:'available',app_id:'2447629075989535',page_id:primary,version,mode:'stored',connected:true};
+  }
+  if(path==='rpc/extra_facebook_connection_secret'){
+   if(!JSON.parse(init.body).p_page_id){readPrimary=true;return {outcome:'missing_connection'};}
+   throw noFunction;
+  }
+  if(permissionFailure)throw Error('Database 403 {"code":"42501"}');
+  if(mode==='missing')throw noFunction;
+  return [{page_id:bell,credential_mode:mode}];
+ }};
+ try{
+  const conn=load('facebook-page-connection',{'./staff-auth':store});
+  const scope=load('messenger-page-scope',{'./staff-auth':store,'./facebook-page-connection':conn});
+  assert.deepEqual((await scope.managedMessengerPageIds()).sort(),[primary,bell].sort());
+  assert.deepEqual(await scope.managedMessengerPageIds(extra),[]);
+  assert.equal(await conn.resolveFacebookPageCredential(extra),null);
+  assert.equal((await conn.resolveFacebookPageCredential(bell)).pageId,bell);
+  assert.equal(await conn.resolveFacebookPageCredential(primary),null);
+  assert.equal(readPrimary,true);
+  mode='disabled';
+  assert.deepEqual(await scope.managedMessengerPageIds(bell),[]);
+  assert.equal(await conn.resolveFacebookPageCredential(bell),null);
+  permissionFailure=true;
+  await assert.rejects(scope.managedMessengerPageIds(bell));
+  assert.equal(await conn.resolveFacebookPageCredential(bell),null);
+ }finally{
+  if(oldBell===undefined)delete process.env.META_THE_BELL_PAGE_ACCESS_TOKEN;else process.env.META_THE_BELL_PAGE_ACCESS_TOKEN=oldBell;
+  if(oldPrimary===undefined)delete process.env.META_MESSENGER_PAGE_ID;else process.env.META_MESSENGER_PAGE_ID=oldPrimary;
+ }
+});
+
+test('OAuth start binds primary and additional Pages to independent attempt stores',async()=>{
+ const base=load('facebook-page-connection',{'./staff-auth':{}});
+ const calls=[];
+ const deps={...base,getFacebookOAuthConfig:()=>({apiVersion:'v24.0',configurationId:null}),
+  facebookConnectionRpc:async(name,args)=>{calls.push([name,args]);return {outcome:'started'};}};
+ const oauth=load('facebook-page-oauth',{'next/server':{NextResponse:{json:data=>({data,cookies:{set(){}}})}},
+  './admin-session':{ADMIN_COOKIE:'admin',validAdminSession:()=>true},'./staff-auth':{requireRole:async()=>({id:'owner',active:true})},'./facebook-page-connection':deps});
+ for(const [selected,expected,key] of [['','oauth_start','fbpage.'],[extra,'managed_oauth_start','fbmanaged.']]){
+  const url=new URL('https://admin.iextra.net/api/admin/facebook/oauth/start');
+  if(selected)url.searchParams.set('pageId',selected);
+  const res=await oauth.startFacebookPageAuthorization({url:url.href,nextUrl:url,
+   headers:new Headers({origin:'https://admin.iextra.net'}),cookies:{get:()=>({value:'session'})}});
+  assert.equal(res.data.ok,true);
+  const state=new URL(res.data.authorizationUrl).searchParams.get('state');
+  assert.equal(base.validFacebookState(state),true);assert.ok(state.startsWith(key));
+  const [name,args]=calls.at(-1);assert.equal(name,expected);assert.equal(args.p_page_id,selected||undefined);
+  assert.equal(args.p_state_hash,base.facebookHash('oauth-state',state));
+ }
+});
