@@ -172,7 +172,7 @@ export default function AiSalesDashboard(){
 
     <div className={styles.controlPanel}>
       <div className={styles.controlIntro}>
-        <span className={styles.eyebrow}>FANPAGE · EXTRA</span>
+        <span className={styles.eyebrow}>AI Sale 2.7</span>
         <div className={styles.state}><span className={active?styles.activeIndicator:styles.pausedIndicator} aria-hidden="true"/><h2>{stateLabel}</h2></div>
         <p>AI tư vấn, hỗ trợ chọn ghế, theo dõi thanh toán và gửi vé cho khách. Kết quả từng cuộc trò chuyện được tổng hợp tại đây.</p>
         {data?.modelLabel?<span className={styles.model}>{data.modelLabel}</span>:null}
