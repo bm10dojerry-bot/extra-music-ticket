@@ -28,6 +28,10 @@ function conversation(page, allocations = {}) {
   const cache = new Map(Object.entries({
     "server-only":{}, "./staff-auth":{staffDb:db}, "./ai-sales-checkout":{listAiSalesShows:async()=>shows},
     "./ai-sales-inbound-image":{readMessengerImage:async()=>null},
+    "./messenger-ad-post-evidence":{readAdPostEvidence:async(owner,postId,shows,match)=>{
+      assert.equal(owner,page);
+      return match(postId==="90000045678"?"Trịnh Đình Quang 12/12":"");
+    }},
   }));
   const load = name => {
     if (cache.has(name)) return cache.get(name);
@@ -53,6 +57,7 @@ for (const [label,page,ref,artist] of [
   ["existing Bell ad","872878119252348",{ad_id:"120251100906970691"},/Khắc Việt/],
   ["new Page's registered ad","133333333333333",{ad_id:"12345670001"},/Trịnh Đình Quang/],
   ["new Page creative","133333333333333",{ad_id:"12345670002",ads_context_data:{ad_description:"Trịnh Đình Quang ngày 12/12"}},/Trịnh Đình Quang/],
+  ["external post on new Page","133333333333333",{ad_id:"12345670003",ads_context_data:{post_id:"133333333333333_90000045678"}},/Trịnh Đình Quang/],
 ]) {
   test(label+" carries its show and current prices into the first reply",async()=>{
     const h=conversation(page,{"eq.12345670001":"trinh-dinh-quang-1212"});
@@ -80,6 +85,8 @@ test("compound FAQs answer every recognized part and keep unrelated requests wit
   await h.record({ad_id:"120251047171150691"});
   for(const [question,match] of [
     ["Cho mình xin bảng giá ạ",/459[.,]000/],
+    ["Hạng B bao nhiêu tiền?",/339[.,]000/],
+    ["Show này của ai?",/Minh Vương/],
     ["Giá vé bao nhiêu và mấy giờ diễn?",/459[.,]000[\s\S]*19:30/],
     ["Cho mình xin thông tin về quảng cáo này",/Minh Vương[\s\S]*CCC Sa Pa/],
     ["Cho em hỏi địa điểm tổ chức ở đâu ạ?",/CCC Sa Pa/],

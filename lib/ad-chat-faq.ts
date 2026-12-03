@@ -1,5 +1,5 @@
 import type {AiSalesShow} from "./ai-sales-checkout";
-import {priceLines} from "./ai-sales-consultation";
+import {priceLines,askedTiers} from "./ai-sales-consultation";
 import {norm,sensitiveQuestion,explicitStop} from "./ai-sales-timeout-policy";
 import {customerRequestsHuman} from "./messenger-sale-memory";
 import {bellAdQuestions,bellAdAnswer} from "./khac-viet-itinerary";
@@ -17,10 +17,12 @@ export function adPriceQuestion(body:string){
 }
 function simpleTopics(body:string){
  const s=plainQuestion(body);
- const price=adPriceQuestion(body);
+ const price=adPriceQuestion(body)||(askedTiers(body).length>0 &&
+  /^(?:(?:gia|gia ve) (?:hang(?: ve)?|khu(?: vuc)?|zone|loai ve) [a-d]|(?:ve )?(?:hang(?: ve)?|khu(?: vuc)?|zone|loai ve) [a-d] (?:gia )?(?:bao nhieu(?: tien)?|bn|bnh|may tien))$/.test(s));
  const time=/^(?:(?:show |dem nhac |chuong trinh )?(?:dien|bat dau) (?:luc |tu )?may gio|may gio(?: dien| bat dau)?|gio dien|thoi gian dien(?: ra(?: tu may gio| su kien)?)?|dien (?:hom|ngay) nao|khi nao dien|ngay gio dien|lich dien|dien luc may gio)$/.test(s);
  const venue=/^(?:o dau|dia diem(?: to chuc)?(?: o dau)?|dia chi(?: cu the| to chuc)?|to chuc o dau|(?:show|dem nhac|san khau|chuong trinh) (?:to chuc |dien ra )?o dau|dien o dau|dien tai dau)$/.test(s);
- return {price,time,venue};
+ const artist=/^(?:(?:show|dem nhac|chuong trinh)(?: nay)? (?:cua (?:ca si )?ai|co (?:ca si |nghe si )?nao)|ai (?:hat|bieu dien)|(?:ca si|nghe si) nao(?: (?:hat|bieu dien))?)$/.test(s);
+ return {price,time,venue,artist};
 }
 /** Read-only FAQ. The caller is responsible for guarded delivery and human takeover. */
 export function knownShowFaq(show:AiSalesShow,body:string,history:readonly Turn[],channel:"messenger"|"website"="messenger",now=Date.now()):string|null{
@@ -40,8 +42,9 @@ export function knownShowFaq(show:AiSalesShow,body:string,history:readonly Turn[
  const parts=body.split(/[,;?!\n]+|\s+và\s+/iu).filter(part=>norm(part));
  const topics=parts.map(simpleTopics);
  // Leave mixed requests (for example a price and a refund) to the full conversation flow.
- if(!topics.length||topics.some(t=>!t.price&&!t.time&&!t.venue))return null;
+ if(!topics.length||topics.some(t=>!t.price&&!t.time&&!t.venue&&!t.artist))return null;
  const lines:string[]=[];
+ if(topics.some(t=>t.artist)&&topics.every(t=>!t.price&&!t.time&&!t.venue))lines.push("Dạ, đây là đêm nhạc "+name+" tại "+show.venueName+".");
  if(topics.some(t=>t.price))lines.push("Dạ, giá vé đêm "+name+" tính theo từng người:",priceLines(show,body));
  if(topics.some(t=>t.time))lines.push("Đêm nhạc "+name+" bắt đầu lúc "+show.time.slice(0,5)+".");
  if(topics.some(t=>t.venue)&&show.venueName&&show.venueAddress)lines.push("Đêm nhạc "+name+" tổ chức tại "+show.venueName+" – "+show.venueAddress+".");

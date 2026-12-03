@@ -1,5 +1,6 @@
 import {recoverIdleReminders} from "../../../../lib/messenger-short-followup";
-import {bellPageId,bellPageToken,bellPageIdentityMatches,withMessengerPage} from "../../../../lib/messenger-page-scope";
+import {currentMessengerPage,managedMessengerPageIds,withMessengerPage} from "../../../../lib/messenger-page-scope";
+import {runWebChatFaq} from "../../../../lib/web-chat-faq";
 import {deliverVenueChanges} from "../../../../lib/venue-change-notices";
 import {retrySaleDeliveries} from "../../../../lib/ai-sale-delivery-retry";
 import {recoverRecentSeatMapImages} from "../../../../lib/messenger-seat-image-recovery";
@@ -17,6 +18,17 @@ import {runAiSalesWatchdog} from "../../../../lib/ai-sales-watchdog";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
 export const maxDuration=300;
+
+async function runPage(page:string){
+ return withMessengerPage(page,async()=>{
+  const [worker,recovery,manualTimeout,watchdog]=await Promise.all([
+   runAiSalesQueue({maxJobs:4}),recoverRecentSeatMapImages(),runAiSalesManualTimeout(),runAiSalesWatchdog(),
+   recoverIdleReminders().catch(()=>console.warn("[ai-sales] Reminder recovery deferred",page))
+  ]);
+  if(recovery.recovered)await runAiSalesQueue({maxJobs:4});
+  return {page,...worker,recovery,manualTimeout,watchdog};
+ });
+}
 export async function GET(req:NextRequest){
  const secret=process.env.CRON_SECRET||"",given=req.headers.get("authorization")||"";
  const expected="Bearer "+secret;
@@ -24,21 +36,26 @@ export async function GET(req:NextRequest){
  try{
   await deliverVenueChanges().catch(()=>console.warn("[venue-change] Queue deferred"));
   await retrySaleDeliveries().catch(()=>console.warn("[ticket-email] Delivery queue deferred"));
-  await recoverIdleReminders().catch(()=>console.warn("[idle30] Primary Page recovery deferred"));
-  const watchdog=await runAiSalesWatchdog();
   if(new Date().getUTCMinutes()===0)await purgeShowSignals().catch(()=>console.warn("[ai-sales] Deferred expired media cleanup"));
-  const [worker,comments,manualTimeout,recovery]=await Promise.all([runAiSalesQueue({maxJobs:4}),runCommentQueue({maxJobs:1,scan:true}),runAiSalesManualTimeout(),recoverRecentSeatMapImages()]);
-  if(recovery.recovered)await runAiSalesQueue({maxJobs:4});
-  if(bellPageToken() && await bellPageIdentityMatches(process.env.META_MESSENGER_GRAPH_VERSION||"v24.0")){
-   await withMessengerPage(bellPageId,async()=>{
-    await recoverIdleReminders().catch(()=>console.warn("[idle30] Bell recovery deferred"));
-    await runAiSalesQueue({maxJobs:4});
-   });
+  const [webFaq,pages]=await Promise.all([
+   runWebChatFaq().catch(()=>{console.warn("[web-faq] Scheduled run deferred");return {unavailable:true};}),
+   managedMessengerPageIds()
+  ]);
+  const primary=currentMessengerPage();
+  const results=[];
+  for(let index=0;index<pages.length;index+=4){
+   const batch=await Promise.allSettled(pages.slice(index,index+4).map(runPage));
+   results.push(...batch.map((item,offset)=>item.status==="fulfilled"?item.value:
+    {page:pages[index+offset],enabled:false,ready:false,processed:0,error:"deferred" as const}));
   }
+  const worker=results.find(item=>item.page===primary)??{enabled:false,ready:false,processed:0};
+  const comments=pages.includes(primary)?await runCommentQueue({maxJobs:1,scan:true}):{processed:0};
   const dayBefore=worker.enabled&&worker.ready?await runDayBefore():{sent:0};
   const notifications=await sendAiSalesOwnerNotifications();
   const followup=worker.enabled&&worker.ready?await runAiSalesFollowup():{enabled:false,sent:0};
   const attention30=worker.enabled&&worker.ready?await runAttention30():{enabled:false,eligible:0,sent:0,skipped:0,uncertain:0};
-  return NextResponse.json({...worker,comments,dayBefore,notifications,followup,manualTimeout,recovery,attention30,watchdog},{headers:{"Cache-Control":"no-store"}});
+  const deferred=results.filter(item=>"error" in item).length;
+  if(deferred)console.warn("[ai-sales] Page queues deferred",{deferred,total:pages.length});
+  return NextResponse.json({...worker,comments,dayBefore,notifications,followup,attention30,webFaq,pages:results},{headers:{"Cache-Control":"no-store"}});
  }catch{await sendAiSalesOwnerNotifications().catch(()=>{});console.warn("[ai-sales] Scheduled run unavailable");return NextResponse.json({error:"AI sales processing temporarily unavailable"},{status:503,headers:{"Cache-Control":"no-store"}});}
 }

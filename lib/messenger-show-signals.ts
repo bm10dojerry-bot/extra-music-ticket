@@ -77,6 +77,12 @@ export async function signedSignals(page:string,value:unknown,catalog:()=>Promis
   if(catalogShows.some(s=>s.id===ref))ids.add(ref!);
   const verifiedAds:Readonly<Record<string,string>>=adsForPage(page)??{};
   const saved=await publishedShows(page,adId,postId,verifiedAds).catch(()=>[]);
+  if(postId&&!verifiedAds[postId]&&!verifiedAds[adId]&&!saved.length){
+   const {readAdPostEvidence}=await import("./messenger-ad-post-evidence");
+   const posted=await readAdPostEvidence(page,postId,catalogShows,text=>matchShowEvidence(text,catalogShows));
+   ambiguous ||= posted.ambiguous;
+   if(posted.id)ids.add(posted.id);
+  }
   for(const mapped of [verifiedAds[adId],verifiedAds[postId],...saved]){
    if(!mapped)continue;
    if(catalogShows.some(s=>s.id===mapped))ids.add(mapped);
