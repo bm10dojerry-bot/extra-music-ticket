@@ -34,6 +34,9 @@ export default function AiSalesDashboard(){
   const [actionError,setActionError] = useState(""),[notice,setNotice] = useState("");
   const [busy,setBusy] = useState("");
   const [filter,setFilter] = useState<Filter>("results"),[query,setQuery] = useState("");
+  const [selectedPage,setSelectedPage]=useState("");
+  const [pageOptions,setPageOptions]=useState<string[]>([]);
+  const endpoint="/api/admin/ai-sales"+(selectedPage?"?pageId="+encodeURIComponent(selectedPage):"");
   const [visibleCount,setVisibleCount] = useState(30);
   const mounted = useRef(true),requestId = useRef(0),mutationPending = useRef(false);
   const resultsRef = useRef<HTMLDivElement>(null);
@@ -41,17 +44,17 @@ export default function AiSalesDashboard(){
   const refresh = useCallback(async(signal?:AbortSignal)=>{
     const currentRequest = ++requestId.current;
     try{
-      const response = await fetch("/api/admin/ai-sales",{cache:"no-store",signal});
+      const response = await fetch(endpoint,{cache:"no-store",signal});
       const result = await response.json().catch(()=>null) as AiSalesAdminResponse&{error?:string}|null;
       if(!response.ok||!result)throw Error(result?.error||"Chưa tải được kết quả AI bán vé. Vui lòng thử lại.");
       if(!result.totals||!Array.isArray(result.conversations))throw Error("Dữ liệu AI bán vé chưa đầy đủ. Vui lòng thử lại.");
-      if(mounted.current&&!signal?.aborted&&currentRequest===requestId.current){setData(result);setError("");}
+      if(mounted.current&&!signal?.aborted&&currentRequest===requestId.current){setData(result);setPageOptions(result.pages??[]);setError("");}
     }catch(cause){
       if(mounted.current&&!signal?.aborted&&currentRequest===requestId.current)setError(cause instanceof Error?cause.message:"Không kết nối được báo cáo AI bán vé.");
     }finally{
       if(mounted.current&&!signal?.aborted&&currentRequest===requestId.current)setLoading(false);
     }
-  },[]);
+  },[endpoint]);
 
   useEffect(()=>{
     mounted.current=true;
@@ -74,11 +77,11 @@ export default function AiSalesDashboard(){
     // Invalidate an older poll so it cannot overwrite the state after this change.
     requestId.current++;
     try{
-      const response=await fetch("/api/admin/ai-sales",{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify(action)});
+      const response=await fetch(endpoint,{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify(action)});
       const result=await response.json().catch(()=>null) as {error?:string;mode?:"ai"|"manual";paused?:boolean;inFlight?:boolean}|null;
       if(!response.ok)throw Error(result?.error||"Chưa cập nhật được chế độ AI. Vui lòng thử lại.");
       if(mounted.current){
-        if(action.action==="connect_ad_referrals")setNotice("Meta đã xác nhận kết nối nguồn quảng cáo cho ứng dụng và fanpage 1 EXTRA.");
+        if(action.action==="connect_ad_referrals")setNotice("Meta đã xác nhận kết nối nguồn quảng cáo cho Fanpage đã chọn.");
         else if(action.action==="set_mode")setNotice(action.mode==="manual"
           ? "Đã tạm dừng AI riêng cuộc trò chuyện này."+(result?.inFlight?" Có tin đã bắt đầu gửi trước khi tạm dừng; hệ thống đang ghi nhận kết quả.":" Anh/chị có thể tiếp quản thủ công.")
           : "Đã giao lại cuộc trò chuyện cho AI.");
@@ -111,6 +114,11 @@ export default function AiSalesDashboard(){
   ];
 
   return <section className={styles.page} aria-label="AI bán vé" aria-busy={loading}>
+    {pageOptions.length>0?<label className={styles.search}><span>Fanpage quản lý</span>
+      <select value={selectedPage||data?.pageId||""} disabled={Boolean(busy)||loading} onChange={event=>{
+        requestId.current++;setData(null);setError("");setNotice("");setActionError("");setLoading(true);setSelectedPage(event.target.value);
+      }}>{pageOptions.map(id=><option key={id} value={id}>{id==="1223940670813189"?"+1 Extra":id==="872878119252348"?"The Bell":id}</option>)}</select>
+    </label>:null}
     <div className={styles.cards}>
       <div className={styles.successCard}><span className={styles.cardLabel}><ResultIcon success/>Chốt thành công</span><strong>{data?numberFormat.format(data.totals.successful):"—"}</strong><small>Đã thanh toán và giao vé</small></div>
       <div className={styles.failureCard}><span className={styles.cardLabel}><ResultIcon success={false}/>Chưa chốt được</span><strong>{data?numberFormat.format(data.totals.unsuccessful):"—"}</strong><small>Có kết quả và nguyên nhân</small></div>

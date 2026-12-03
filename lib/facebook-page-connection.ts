@@ -3,6 +3,7 @@ import {createCipheriv,createDecipheriv,createHash,createHmac,randomBytes} from 
 import {staffDb} from "./staff-auth";
 
 export const FACEBOOK_PAGE_ID="1223940670813189";
+export const validFacebookPageId=(id:unknown):id is string=>typeof id==="string"&&/^[0-9]{5,40}$/.test(id);
 export const FACEBOOK_APP_ID="2447629075989535";
 export const FACEBOOK_ADMIN_ORIGIN="https://admin.iextra.net";
 export const FACEBOOK_OAUTH_CALLBACK=FACEBOOK_ADMIN_ORIGIN+"/api/admin/facebook/oauth/callback";
@@ -30,15 +31,15 @@ function encryptionKey(purpose:SecretPurpose):Buffer{
  if(secret.length<24)throw Error("Facebook credential encryption is unavailable");
  return createHmac("sha256",secret).update(DOMAIN+":"+purpose).digest();
 }
-function associatedData(purpose:SecretPurpose){return Buffer.from([DOMAIN,purpose,FACEBOOK_APP_ID,FACEBOOK_PAGE_ID].join(":"));}
-export function sealFacebookSecret(value:string,purpose:SecretPurpose):string{
+function associatedData(purpose:SecretPurpose,pageId:string){return Buffer.from([DOMAIN,purpose,FACEBOOK_APP_ID,pageId].join(":"));}
+export function sealFacebookSecret(value:string,purpose:SecretPurpose,pageId=FACEBOOK_PAGE_ID):string{
  if(typeof value!=="string"||!value||value.length>8192)throw Error("Invalid Facebook credential");
  const iv=randomBytes(12),cipher=createCipheriv("aes-256-gcm",encryptionKey(purpose),iv);
- cipher.setAAD(associatedData(purpose));
+ cipher.setAAD(associatedData(purpose,pageId));
  const body=Buffer.concat([cipher.update(value,"utf8"),cipher.final()]);
  return ["v1",iv.toString("base64url"),body.toString("base64url"),cipher.getAuthTag().toString("base64url")].join(".");
 }
-export function openFacebookSecret(value:string,purpose:SecretPurpose):string{
+export function openFacebookSecret(value:string,purpose:SecretPurpose,pageId=FACEBOOK_PAGE_ID):string{
  try{
   if(typeof value!=="string"||value.length<(purpose==="oauth-code"?45:70)||value.length>12000)throw Error();
   const [version,nonce,body,tag,extra]=value.split(".");
@@ -46,7 +47,7 @@ export function openFacebookSecret(value:string,purpose:SecretPurpose):string{
   const iv=Buffer.from(nonce,"base64url"),authTag=Buffer.from(tag,"base64url");
   if(iv.length!==12||nonce.length!==16||authTag.length!==16||tag.length!==22)throw Error();
   const decipher=createDecipheriv("aes-256-gcm",encryptionKey(purpose),iv);
-  decipher.setAAD(associatedData(purpose));decipher.setAuthTag(authTag);
+  decipher.setAAD(associatedData(purpose,pageId));decipher.setAuthTag(authTag);
   const result=Buffer.concat([decipher.update(Buffer.from(body,"base64url")),decipher.final()]).toString("utf8");
   if(!result||result.length>8192)throw Error();
   return result;
@@ -84,17 +85,20 @@ function validVerifiedAt(value:unknown):value is string{
 }
 
 /** A revoked/disabled/stored-invalid connection must never resurrect an env token. */
-export async function resolveFacebookPageCredential():Promise<FacebookPageCredential|null>{
+export async function resolveFacebookPageCredential(pageId=FACEBOOK_PAGE_ID):Promise<FacebookPageCredential|null>{
  try{
-  const row=await facebookConnectionRpc("connection_secret");
-  if(row.outcome!=="available"||row.app_id!==FACEBOOK_APP_ID||row.page_id!==FACEBOOK_PAGE_ID||!validFacebookVersion(row.version))return null;
+  if(!validFacebookPageId(pageId))return null;
+  const row=await facebookConnectionRpc("connection_secret",{p_page_id:pageId});
+  if(row.outcome!=="available"||row.app_id!==FACEBOOK_APP_ID||row.page_id!==pageId||!validFacebookVersion(row.version))return null;
   if(row.mode==="env"){
-   const token=process.env.META_MESSENGER_PAGE_ACCESS_TOKEN;
-   return process.env.META_MESSENGER_PAGE_ID===FACEBOOK_PAGE_ID&&validFacebookToken(token)?{pageId:FACEBOOK_PAGE_ID,pageToken:token,source:"env",version:row.version}:null;
+   const token=pageId===FACEBOOK_PAGE_ID&&pageId===process.env.META_MESSENGER_PAGE_ID
+    ?process.env.META_MESSENGER_PAGE_ACCESS_TOKEN
+    :pageId==="872878119252348"?process.env.META_THE_BELL_PAGE_ACCESS_TOKEN?.trim():undefined;
+   return validFacebookToken(token)?{pageId,pageToken:token,source:"env",version:row.version}:null;
   }
   if(row.mode!=="stored"||typeof row.page_token_cipher!=="string"||!validVerifiedAt(row.verified_at)||!validExpiry(row.token_expires_at)||!validExpiry(row.data_access_expires_at))return null;
-  const token=openFacebookSecret(row.page_token_cipher,"page-token");
-  return validFacebookToken(token)?{pageId:FACEBOOK_PAGE_ID,pageToken:token,source:"stored",version:row.version}:null;
+  const token=openFacebookSecret(row.page_token_cipher,"page-token",pageId);
+  return validFacebookToken(token)?{pageId,pageToken:token,source:"stored",version:row.version}:null;
  }catch{return null;}
 }
 /** Safe status DTO; the credential RPC is deliberately not used for UI state. */

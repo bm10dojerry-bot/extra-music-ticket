@@ -1,4 +1,4 @@
-import {bellPageId,bellPageToken,withMessengerPage} from "../../../../../lib/messenger-page-scope";
+import {managedMessengerPageIds,withMessengerPage} from "../../../../../lib/messenger-page-scope";
 import {recordSignedBatch} from "../../../../../lib/messenger-show-signals";
 import {simplePriceQuestion} from "../../../../../lib/messenger-recognize-inquiry";
 import {after,NextRequest,NextResponse} from "next/server";
@@ -52,10 +52,16 @@ export async function POST(req:NextRequest){
   console.info("[messenger-webhook] Verified non-page event ignored");
   return reply("Ignored",200);
  }
- for(const id of [config.pageId,...(bellPageToken()?[bellPageId]:[])]){
-  const entries=data.entry.slice(0,30).filter(page=>page.id===id);
-  if(!entries.length)continue;
-  const result=await withMessengerPage(id,()=>processEntries(id,entries));
+ const entries=data.entry.slice(0,30).filter(page=>page&&typeof page.id==="string"&&/^[0-9]{5,40}$/.test(page.id));
+ if(!entries.length)return reply("Ignored",200);
+ const ids=new Set(entries.map(page=>page.id));
+ let managed:string[];
+ try{managed=await managedMessengerPageIds(ids.size===1?entries[0].id:undefined);}
+ catch{return reply("Page registry temporarily unavailable",503);}
+ for(const id of managed){
+  const batch=entries.filter(page=>page.id===id);
+  if(!batch.length)continue;
+  const result=await withMessengerPage(id,()=>processEntries(id,batch)).catch(()=>reply("Page processing temporarily unavailable",503));
   if(result.status!==200)return result;
  }
  return reply("EVENT_RECEIVED",200);
@@ -87,7 +93,7 @@ async function processEntries(pageId:string,entries:PageEntry[]){
     const image=(item.message?.attachments||[]).some(a=>a?.type==="image");
     if(image&&!item.message?.is_echo)imageEvents++;
     const body=incomingMessengerText(item.message||{});
-    if(item.message?.is_echo||!mid||!psid||!body){ignored+=1;continue;}
+    if(item.message?.is_echo||item.recipient?.id!==pageId||!mid||!psid||!body){ignored+=1;continue;}
     if(body.length>1200){ignored+=1;continue;}
     const result=await staffDb("rpc/extra_support_ingest_messenger",{
      method:"POST",body:JSON.stringify({p_page_id:pageId,p_psid:psid,p_mid:mid,p_text:body})

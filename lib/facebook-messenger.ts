@@ -1,26 +1,25 @@
 import "server-only";
 import {resolveFacebookPageCredential} from "./facebook-page-connection";
 
-import {bellPageId,bellPageToken,currentMessengerPage,bellPageIdentityMatches} from "./messenger-page-scope";
+import {bellPageId,currentMessengerPage,bellPageIdentityMatches} from "./messenger-page-scope";
 
 type Config={pageId:string;pageToken:string;appSecret:string;verifyToken:string;apiVersion:string};
-export function getMessengerConfig():Config|null{
+export function getMessengerConfig():Omit<Config,"pageToken">|null{
  const pageId=currentMessengerPage();
- const pageToken=pageId===bellPageId?bellPageToken():process.env.META_MESSENGER_PAGE_ACCESS_TOKEN||"";
  const appSecret=process.env.META_MESSENGER_APP_SECRET||"";
  const verifyToken=process.env.META_MESSENGER_VERIFY_TOKEN||"";
  const apiVersion=process.env.META_MESSENGER_GRAPH_VERSION||"v24.0";
- if(!/^[0-9]{5,40}$/.test(pageId)||pageToken.length<20||appSecret.length<16||verifyToken.length<16||!/^v\d{1,3}\.\d{1,2}$/.test(apiVersion))return null;
- return {pageId,pageToken,appSecret,verifyToken,apiVersion};
+ if(!/^[0-9]{5,40}$/.test(pageId)||appSecret.length<16||verifyToken.length<16||!/^v\d{1,3}\.\d{1,2}$/.test(apiVersion))return null;
+ return {pageId,appSecret,verifyToken,apiVersion};
 }
 /** Webhook verification stays synchronous; Graph calls use the managed Page grant. */
 export async function getMessengerGraphConfig():Promise<Config|null>{
  const config=getMessengerConfig();
  if(!config)return null;
  try{
-  if(config.pageId===bellPageId)return await bellPageIdentityMatches(config.apiVersion)?config:null;
-  const credential=await resolveFacebookPageCredential();
+  const credential=await resolveFacebookPageCredential(config.pageId);
   if(!credential||credential.pageId!==config.pageId||credential.pageToken.length<20)return null;
+  if(config.pageId===bellPageId&&credential.source==="env"&&!await bellPageIdentityMatches(config.apiVersion))return null;
   return {...config,pageToken:credential.pageToken};
  }catch{return null;}
 }

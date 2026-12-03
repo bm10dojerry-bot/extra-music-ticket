@@ -56,6 +56,7 @@ export default function AiCommentLeadsPanel(){
   const [loading,setLoading]=useState(true),[error,setError]=useState("");
   const [busy,setBusy]=useState(false),[actionError,setActionError]=useState(""),[notice,setNotice]=useState("");
   const [connecting,setConnecting]=useState(false),[connectionResult,setConnectionResult]=useState<{message:string;error:boolean}|null>(null);
+  const [newPageId,setNewPageId]=useState("");
   const [expanded,setExpanded]=useState(false),[filter,setFilter]=useState<LeadFilter>("all"),[query,setQuery]=useState("");
   const [visibleCount,setVisibleCount]=useState(5);
   const mounted=useRef(true),requestId=useRef(0),mutationPending=useRef(false);
@@ -97,12 +98,12 @@ export default function AiCommentLeadsPanel(){
       window.history.replaceState(window.history.state,"",url.pathname+url.search+url.hash);
     }catch{/* A missing browser history API must not affect the permission checks. */}
   },[]);
-  async function connectFacebook(){
+  async function connectFacebook(pageId?:string){
     if(mutationPending.current)return;
     mutationPending.current=true;setConnecting(true);setActionError("");setNotice("");setConnectionResult(null);
     let failure="Chưa bắt đầu được kết nối Facebook. Vui lòng thử lại.";
     try{
-      const response=await fetch("/api/admin/facebook/oauth/start",{method:"POST",credentials:"same-origin",cache:"no-store"});
+      const response=await fetch("/api/admin/facebook/oauth/start"+(pageId?"?pageId="+encodeURIComponent(pageId):""),{method:"POST",credentials:"same-origin",cache:"no-store"});
       const result=await response.json().catch(()=>null) as {ok?:boolean;authorizationUrl?:unknown;error?:string}|null;
       if(!response.ok||result?.ok!==true){if(typeof result?.error==="string"&&result.error.length<=1000)failure=result.error;throw Error("OAuth start rejected");}
       const target=authorizationUrl(result.authorizationUrl);
@@ -152,6 +153,10 @@ export default function AiCommentLeadsPanel(){
       </div>
       <div className={styles.actions}>
         <button type="button" className={data?.pageConnectionReady?styles.secondary:styles.primary} disabled={controlsBusy} onClick={()=>void connectFacebook()}>{connecting?"Đang chuyển sang Facebook…":"Kết nối quyền bình luận Facebook"}</button>
+        <details><summary>Kết nối AI Sale cho Fanpage khác</summary>
+          <label>ID Fanpage Facebook <input value={newPageId} onChange={event=>setNewPageId(event.target.value.trim())} inputMode="numeric" maxLength={40}/></label>
+          <button type="button" className={styles.secondary} disabled={controlsBusy||!/^[0-9]{5,40}$/.test(newPageId)} onClick={()=>void connectFacebook(newPageId)}>Kết nối Messenger</button>
+        </details>
         <button type="button" className={data?.enabled?styles.secondary:styles.primary} disabled={!data||controlsBusy||Boolean(data.pausePending&&!data.enabled)} onClick={()=>data&&void change({action:"set_enabled",enabled:!data.enabled})}>{busy?"Đang cập nhật…":data?.enabled?"Tạm dừng tư vấn bình luận":"Bật tư vấn bình luận"}</button>
         {data&&(!data.ready||publicAccessUnverified||pageConnectionUnverified)?<button type="button" className={styles.quiet} disabled={controlsBusy} onClick={()=>void change({action:"check_connection"})}>Kiểm tra kết nối</button>:null}
         <button type="button" className={styles.quiet} disabled={loading||controlsBusy} onClick={()=>{setLoading(true);void refresh();}}>Cập nhật bình luận</button>

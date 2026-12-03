@@ -27,6 +27,8 @@ export type AiSalesWatchdogReport = {
   status:"ok"|"unavailable";issues:AiSalesWatchdogIssue[];limited:boolean;
 };
 export type AiSalesAdminResponse = {
+  pageId?:string;
+  pages?:string[];
   watchdog?:AiSalesWatchdogReport;
   enabled: boolean;
   ready: boolean;
