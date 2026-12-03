@@ -8,9 +8,86 @@ const bellAds: Readonly<Record<string, string>> = {
   "120251100942080691": "khac-viet-2612",
 };
 
+// Verified against Meta creative body and effective_object_story_id, 2026-12-04.
+// Ad names can be copied from old campaigns; do not infer the artist from those labels.
+export const refreshedExtraAds:Readonly<Record<string,string>>={
+  "120251047073530691": "trinh-dinh-quang-1212",
+  "120251047171230691": "trinh-dinh-quang-1212",
+  "120251047171290691": "trinh-dinh-quang-1212",
+  "120251047171390691": "trinh-dinh-quang-1212",
+  "120251047706520691": "trinh-dinh-quang-1212",
+  "120251070459820691": "trinh-dinh-quang-1212",
+  "120251070465740691": "trinh-dinh-quang-1212",
+  "120251070473950691": "trinh-dinh-quang-1212",
+  "120250808868130420": "trinh-dinh-quang-1212",
+  "120250809592590420": "trinh-dinh-quang-1212",
+  "122132929407473141": "trinh-dinh-quang-1212",
+  "120251047171150691": "minh-vuong-0512",
+  "120251047171160691": "minh-vuong-0512",
+  "120251047171190691": "minh-vuong-0512",
+  "120251047171200691": "minh-vuong-0512",
+  "120251047171210691": "minh-vuong-0512",
+  "120251047171260691": "minh-vuong-0512",
+  "120251047171300691": "minh-vuong-0512",
+  "120251047171310691": "minh-vuong-0512",
+  "120251047320260691": "minh-vuong-0512",
+  "120251047320620691": "minh-vuong-0512",
+  "120251047397000691": "minh-vuong-0512",
+  "120251047397010691": "minh-vuong-0512",
+  "120251056835910691": "minh-vuong-0512",
+  "120251069017100691": "minh-vuong-0512",
+  "120251069217600691": "minh-vuong-0512",
+  "120251070490700691": "minh-vuong-0512",
+  "120251070504290691": "minh-vuong-0512",
+  "120251090111660691": "minh-vuong-0512",
+  "120251090167700691": "minh-vuong-0512",
+  "120251090209310691": "minh-vuong-0512",
+  "120251090214710691": "minh-vuong-0512",
+  "120251090220140691": "minh-vuong-0512",
+  "120250808055870420": "minh-vuong-0512",
+  "120250808574480420": "minh-vuong-0512",
+  "120250808758320420": "minh-vuong-0512",
+  "120250821012990420": "minh-vuong-0512",
+  "120250821024630420": "minh-vuong-0512",
+  "120251099227420691": "minh-vuong-0512",
+  "120251099258350691": "minh-vuong-0512",
+  "120251104234840691": "minh-vuong-0512",
+  "120251104236640691": "minh-vuong-0512",
+  "120251104237670691": "minh-vuong-0512",
+  "120251104468980691": "minh-vuong-0512",
+  "122132749599473141": "minh-vuong-0512",
+  "122135823393473141": "minh-vuong-0512",
+  "122135873175473141": "minh-vuong-0512",
+  "122135823465473141": "minh-vuong-0512",
+  "122135873127473141": "minh-vuong-0512",
+  "122135873115473141": "minh-vuong-0512",
+  "122135830401473141": "minh-vuong-0512",
+  "122135830425473141": "minh-vuong-0512",
+  "122135830389473141": "minh-vuong-0512",
+  "122135830377473141": "minh-vuong-0512",
+  "122135865855473141": "minh-vuong-0512",
+  "122135801529473141": "minh-vuong-0512",
+  "122136183321473141": "minh-vuong-0512",
+  "122136459903473141": "minh-vuong-0512",
+  "122136730839473141": "minh-vuong-0512",
+  "122136730935473141": "minh-vuong-0512",
+  "122136731043473141": "minh-vuong-0512",
+  "122136735885473141": "minh-vuong-0512",
+  "120251063347420691": "dinh-dung-2811",
+  "122136102975473141": "dinh-dung-2811"
+};
+const copiedDinhDungLabels=new Set(["120251047073530691","120251047171150691","120251047171160691","120251047171190691","120251047171200691","120251047171210691","120251047171230691","120251047171260691","120251047171290691","120251047171300691","120251047171310691","120251047171390691","120251047320260691","120251047320620691","120251047397000691","120251047397010691","120251047706520691","120251099227420691","120251099258350691"]);
+export function knownCopiedAdLabel(page:string,adId:string,title:string){
+ if(page!=="1223940670813189"||!copiedDinhDungLabels.has(adId))return false;
+ const s=title.normalize("NFD").replace(/\p{M}/gu,"").replace(/[đĐ]/g,"d").toLowerCase().replace(/[^a-z0-9]+/g," ").trim();
+ return /^m2 dinh dung(?: (?:sa pa video 01|du lich))?(?: ban sao(?: [0-9]+)?)?$/.test(s);
+}
+// Schedule-wide creatives must never be bound to a single artist.
+const multiShowIds=new Set(["120250677926020420","122134848735473141","120250822621750420","122136675939473141"]);
+export function isMultiShowAd(page:string,id:string){return page==="1223940670813189"&&multiShowIds.has(id);}
 export function adsForPage(page: string) {
   if (page === bellAdsPageId) return bellAds;
-  if (page === "1223940670813189") return verifiedAds;
+  if (page === "1223940670813189") return {...verifiedAds,...refreshedExtraAds};
   return undefined;
 }
 

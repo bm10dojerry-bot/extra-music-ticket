@@ -2,7 +2,7 @@ import "server-only";
 import {createHash} from "node:crypto";
 import {staffDb} from "./staff-auth";
 import {listAiSalesShows,type AiSalesShow} from "./ai-sales-checkout";
-import {adsForPage} from "./messenger-extra-ad-shows";
+import {adsForPage,isMultiShowAd,knownCopiedAdLabel} from "./messenger-extra-ad-shows";
 
 const table="extra_messenger_show_signals";
 const day=86400000;
@@ -26,7 +26,7 @@ export function metaImageURL(v:unknown):URL|null{
  if(typeof v!=="string"||v.length>4096)return null;
  try{const u=new URL(v);return u.protocol==="https:" && !u.username&&!u.password&&!u.port&&!u.hash && /(^|\.)(fbcdn\.net|fbsbx\.com)$/.test(u.hostname)?u:null;}catch{return null;}
 }
-type Signal={actor_key:string;event_key:string;kind:"ad"|"image";occurred_at:string;expires_at:string;show_id:string|null;media_url:string|null};
+type Signal={actor_key:string;event_key:string;kind:"ad"|"image";occurred_at:string;expires_at:string;show_id:string|null;media_url:string|null;source_ad_id?:string|null;source_post_id?:string|null;ad_context?:string};
 async function publishedShows(page:string,adId:string,postId:string,verifiedAds:Readonly<Record<string,string>>){
  const lookups:Promise<string[]>[]=[];
  if(adId && !verifiedAds[adId]){
@@ -37,7 +37,7 @@ async function publishedShows(page:string,adId:string,postId:string,verifiedAds:
   const path="extra_marketing_posts?facebook_post_id=eq."+page+"_"+postId+"&select=show_id&limit=2";
   lookups.push(staffDb(path,{signal:AbortSignal.timeout(1600)}).then((rows:{show_id:string}[])=>rows.map(row=>row.show_id)));
  }
- return (await Promise.all(lookups)).flat();
+ return (await Promise.allSettled(lookups)).flatMap(result=>result.status==="fulfilled"?result.value:[]);
 }
 export async function signedSignals(page:string,value:unknown,catalog:()=>Promise<Catalog>,now=Date.now()):Promise<Signal[]>{
  const e=obj(value),m=obj(e.message),p=obj(e.postback),sender=obj(e.sender).id,t=e.timestamp;
@@ -51,30 +51,49 @@ export async function signedSignals(page:string,value:unknown,catalog:()=>Promis
    if(url)rows.push({actor_key,event_key:hash(mid),kind:"image",occurred_at,expires_at:new Date(t+day).toISOString(),media_url:url.href,show_id:null});
   }
  }
- const refs=[e.referral,m.referral,p.referral].map(obj).filter(r=>r.source==="ADS");
+ const refs=[e.referral,m.referral,p.referral].map(obj).filter(r=>typeof r.source==="string"&&r.source.toUpperCase()==="ADS");
  if(!refs.length)return rows;
- const ids=new Set<string>(),catalogShows=await catalog();
- let ambiguous=new Set(refs.map(r=>r.ad_id).filter(digits)).size>1;
+ const ids=new Set<string>(),adIds=new Set<string>(),postIds=new Set<string>(),catalogShows=await catalog();
+ let ambiguous=false;
  for(const r of refs){
   const data=obj(r.ads_context_data);
   const title=typeof data.ad_title==="string"?data.ad_title.slice(0,500):"";
-  const found=matchShowEvidence(title,catalogShows);
-  ambiguous ||= found.ambiguous;
-  if(found.id)ids.add(found.id);
+  const rawPost=String(data.post_id??r.post_id??data.effective_object_story_id??"");
+  const post=rawPost.startsWith(page+"_")?rawPost.slice(page.length+1):rawPost;
+  const adCandidate=r.ad_id??data.ad_id;
+  const adId=digits(adCandidate)?adCandidate:"",postId=digits(post)?post:"";
+  if(adId)adIds.add(adId);
+  if(postId)postIds.add(postId);
+  if(isMultiShowAd(page,adId)||isMultiShowAd(page,postId)){ambiguous=true;continue;}
+  const evidence=[data.ad_description,data.ad_body];
+  if(!knownCopiedAdLabel(page,adId,title))evidence.push(title);
+  for(const value of evidence){
+   if(typeof value!=="string"||!value.trim())continue;
+   const found=matchShowEvidence(value.slice(0,2000),catalogShows);
+   ambiguous ||= found.ambiguous;
+   if(found.id)ids.add(found.id);
+  }
   const ref=typeof r.ref==="string"?r.ref.match(/^(?:show[:=]|(?:https:\/\/(?:www\.)?iextra\.net)?\/show\/)?([a-z0-9-]+)$/i)?.[1]:"";
   if(catalogShows.some(s=>s.id===ref))ids.add(ref!);
-  const verifiedAds=adsForPage(page);
-  if(verifiedAds){
-   const rawPost=String(data.post_id??"");
-   const post=rawPost.startsWith(page+"_")?rawPost.slice(page.length+1):rawPost;
-   const adId=digits(r.ad_id)?r.ad_id:"",postId=digits(post)?post:"";
-   const saved=await publishedShows(page,adId,postId,verifiedAds).catch(()=>[]);
-   for(const mapped of [verifiedAds[adId],verifiedAds[postId],...saved]){
-    if(mapped && catalogShows.some(s=>s.id===mapped))ids.add(mapped);
-   }
+  const verifiedAds:Readonly<Record<string,string>>=adsForPage(page)??{};
+  const saved=await publishedShows(page,adId,postId,verifiedAds).catch(()=>[]);
+  if(postId&&!verifiedAds[postId]&&!verifiedAds[adId]&&!saved.length){
+   const {readAdPostEvidence}=await import("./messenger-ad-post-evidence");
+   const posted=await readAdPostEvidence(page,postId,catalogShows,text=>matchShowEvidence(text,catalogShows));
+   ambiguous ||= posted.ambiguous;
+   if(posted.id)ids.add(posted.id);
+  }
+  for(const mapped of [verifiedAds[adId],verifiedAds[postId],...saved]){
+   if(!mapped)continue;
+   if(catalogShows.some(s=>s.id===mapped))ids.add(mapped);
+   else ambiguous=true;
   }
  }
- rows.push({actor_key,event_key:hash(mid||String(t),...refs.map(r=>String(r.ad_id??obj(r.ads_context_data).post_id??r.ref??"")).sort()),kind:"ad",occurred_at,expires_at:new Date(t+day).toISOString(),show_id:!ambiguous&&ids.size===1?[...ids][0]:null,media_url:null});
+ const showId=!ambiguous&&ids.size===1?[...ids][0]:null;
+ rows.push({actor_key,event_key:hash(mid||String(t),...refs.map(r=>String(r.ad_id??obj(r.ads_context_data).ad_id??obj(r.ads_context_data).post_id??r.post_id??r.ref??"")).sort()),kind:"ad",occurred_at,
+  expires_at:new Date(t+7*day).toISOString(),show_id:showId,media_url:null,
+  source_ad_id:adIds.size===1?[...adIds][0]:null,source_post_id:postIds.size===1?[...postIds][0]:null,
+  ad_context:showId?"resolved":ambiguous||ids.size>1?"ambiguous":"unknown"});
  return rows;
 }
 export async function recordSignedBatch(page:string,events:unknown[]){

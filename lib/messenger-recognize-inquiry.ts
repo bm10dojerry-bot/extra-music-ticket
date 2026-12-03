@@ -1,7 +1,8 @@
 import "server-only";
 import {listAiSalesShows} from "./ai-sales-checkout";
 import {priceLines,salesPreferences} from "./ai-sales-consultation";
-import {norm,sensitiveQuestion} from "./ai-sales-timeout-policy";
+import {norm,sensitiveQuestion,explicitStop} from "./ai-sales-timeout-policy";
+import {adPriceQuestion,knownShowFaq,upcomingShowChoices} from "./ad-chat-faq";
 import {bellAdsPageId} from "./messenger-extra-ad-shows";
 import {bellAdAnswer,bellAdQuestions} from "./khac-viet-itinerary";
 import {customerRequestsHuman, type MessengerSaleMemory} from "./messenger-sale-memory";
@@ -12,7 +13,7 @@ const marker="[Khách gửi ảnh; chưa đọc nội dung ảnh.]";
 type Message={id:number;sender:string;body:string;staff_name?:string|null;external_message_id?:string|null;created_at?:string};
 type Recognition={showId?:string|null;since?:string;caption?:string;reply?:string;venuePhoto?:string;reading?:Awaited<ReturnType<typeof readMessengerImage>>};
 export function simplePriceQuestion(body:string){
- return /^(?:(?:da |em oi |cho (?:minh|anh|chi|em) (?:hoi|xin) |xin |cho xin )*)(?:gia(?: ve)?(?: (?:show|dem nhac|chuong trinh))?(?: (?:nay|do))?(?: (?:la )?bao nhieu(?: tien)?| the nao)?|ve(?: gia)? bao nhieu(?: tien)?)(?: (?:a|em|voi|nhe|nhi))*$/.test(norm(body));
+ return adPriceQuestion(body)||/^(?:(?:da |em oi |cho (?:minh|anh|chi|em) (?:hoi|xin) |xin |cho xin )*)(?:gia(?: ve)?(?: (?:show|dem nhac|chuong trinh))?(?: (?:nay|do))?(?: (?:la )?bao nhieu(?: tien)?| the nao)?|ve(?: gia)? bao nhieu(?: tien)?)(?: (?:a|em|voi|nhe|nhi))*$/.test(norm(body));
 }
 export async function recognizeInquiry(messages:readonly Message[],page:string,psid:string):Promise<Recognition>{
  const customer=messages.filter(m=>m.sender==="customer"),latest=customer.at(-1);
@@ -24,7 +25,7 @@ export async function recognizeInquiry(messages:readonly Message[],page:string,p
  const signal=await recentShowSignal(page,psid,latest.created_at).catch(()=>null);
  const result:Recognition=signal?{showId:signal.show_id,since:signal.occurred_at}:{};
  const onBell=page===bellAdsPageId;
- if(!signal && !image && !(onBell && bellAdQuestions(latest.body)))return result;
+ if(!signal && !image && !bellAdQuestions(latest.body))return result;
  let question=isImage?latest.body.slice(marker.length).trim():latest.body;
  // Messenger can deliver one composed message as a text event followed by the attachment.
  if(isImage && !question && previous?.sender==="customer" && simplePriceQuestion(previous.body)){
@@ -48,12 +49,12 @@ export async function recognizeInquiry(messages:readonly Message[],page:string,p
    if(isImage && !result.reply && (textMatch.id||result.showId) && (question || (visible.id&&!reading.multipleShows)))result.caption=question;
   }else if(isImage)return result; // Receipt and uncertain images stay with the original guarded flow.
  }
- if(textMatch.ambiguous){delete result.reply;return result;}
+ if(textMatch.ambiguous){result.showId=null;delete result.reply;return result;}
  const scoped=messages.filter(m=>!result.since || Date.parse(m.created_at??"")>=Date.parse(result.since)-1000);
  // Read the customer's own caption separately from any text extracted from an image.
  const memory:MessengerSaleMemory=salesPreferences(scoped.map(m=>m.id===latest.id?{...m,body:question}:m),shows,result.showId);
  const show=shows.find(s=>s.id===(textMatch.id||(!memory.showSelectionUnresolved&&memory.showId)));
- if(onBell && !image && !result.reply && !memory.humanRequested && !sensitiveQuestion(question)){
+ if((onBell||show?.id==="khac-viet-2612") && !image && !result.reply && !memory.humanRequested && !sensitiveQuestion(question) && !explicitStop(question)){
   // Customers often tap several CTA buttons before the one-minute sale delay ends.
   const lastStaff=messages.findLastIndex(m=>m.sender==="staff");
   const pending=messages.slice(lastStaff+1).filter(m=>m.sender==="customer" && (!result.since || Date.parse(m.created_at??"")>=Date.parse(result.since)-1000));
@@ -63,7 +64,7 @@ export async function recognizeInquiry(messages:readonly Message[],page:string,p
    // On a new thread an exact configured button can arrive without a Meta referral.
    // Only use the venue's sole show in that case. Unknown ad signals stay ambiguous.
    const venueShows=shows.filter(item=>item.venueId==="the-bell");
-   const buttonOnly=!signal && topics.exact && lastStaff<0 && pending.every(m=>bellAdQuestions(m.body)?.exact);
+   const buttonOnly=onBell && !signal && topics.exact && lastStaff<0 && pending.every(m=>bellAdQuestions(m.body)?.exact);
    const selected=show || (buttonOnly && venueShows.length===1 ? venueShows[0] : undefined);
    if(selected){
     result.reply=bellAdAnswer(selected,topics.topics,messages,topics.topics.has("price")?priceLines(selected,question):"");
@@ -74,13 +75,15 @@ export async function recognizeInquiry(messages:readonly Message[],page:string,p
    }
   }
  }
- if(signal && !show && !result.reply && simplePriceQuestion(question)){
-  result.reply="Mình đang xem đêm của ca sĩ nào hoặc ngày nào ạ? Em sẽ gửi đúng giá vé cho mình.";
+ if(signal && !show && !result.reply && simplePriceQuestion(question)&&!memory.humanRequested&&!sensitiveQuestion(question)){
+  result.reply=upcomingShowChoices(onBell?shows.filter(s=>s.venueId==="the-bell"):shows);
  }
- if(!show||result.reply||sensitiveQuestion(question)||customerRequestsHuman(question))return result;
+ if(!show||result.reply||sensitiveQuestion(question)||explicitStop(question)||memory.humanRequested||customerRequestsHuman(question))return result;
  result.showId=show.id;
  const name=show.artist+" ngày "+show.date.slice(8,10)+"/"+show.date.slice(5,7);
- if(simplePriceQuestion(question))result.reply="Dạ, vé đêm "+name+" có các hạng sau ạ.\n"+priceLines(show,question);
+ const knownAnswer=knownShowFaq(show,question,messages);
+ if(knownAnswer)result.reply=knownAnswer;
+ else if(simplePriceQuestion(question))result.reply="Dạ, vé đêm "+name+" có các hạng sau ạ.\n"+priceLines(show,question);
  if(isImage && result.caption==="" && !result.reply)result.reply="Dạ, đây là "+(result.reading?.kind==="seat_map"?"sơ đồ ghế của đêm ":"poster đêm ")+name+" tại "+show.venueName+". Mình muốn xem giá vé hay chọn chỗ ngồi ạ?";
  return result;
 }

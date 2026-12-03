@@ -1,5 +1,5 @@
 import "server-only";
-import {getMessengerConfig,getMessengerGraphConfig,MessengerSendError} from "./facebook-messenger";
+import {getMessengerGraphConfig,MessengerSendError} from "./facebook-messenger";
 
 const PAGE_ID="1223940670813189";
 const APP_ID="2447629075989535";
@@ -8,7 +8,7 @@ const MAX_AGE_MS=7*86_400_000;
 const POST_FIELDS="id,from{id},message,permalink_url,is_hidden";
 const COMMENT_FIELDS="id,from{id,name},message,created_time,is_hidden,is_private,can_reply_privately,object{id},parent{id}";
 const REQUIRED_SCOPES=["pages_messaging","pages_read_engagement","pages_read_user_content","pages_manage_metadata","pages_show_list"];
-type Config=NonNullable<ReturnType<typeof getMessengerConfig>>;
+type Config=NonNullable<Awaited<ReturnType<typeof getMessengerGraphConfig>>>;
 type Json=Record<string,unknown>;
 export type CommentSource={
  pageId:string;postId:string;commentId:string;authorId:string;authorName:string;

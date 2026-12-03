@@ -8,7 +8,7 @@ import {
  FACEBOOK_OAUTH_COOKIE,FACEBOOK_OAUTH_CONTINUE_COOKIE,FACEBOOK_REQUIRED_PAGE_SCOPES,facebookObject,
  facebookHash,facebookBrowserSessionHash,facebookConnectionRpc,getFacebookOAuthConfig,isFacebookAdminOrigin,
  openFacebookSecret,sealFacebookSecret,validFacebookBrowserBinding,validFacebookState,validFacebookToken,validFacebookVersion,
- type FacebookOAuthConfig,
+ validFacebookPageId,type FacebookOAuthConfig,
 } from "./facebook-page-connection";
 
 type Json=Record<string,unknown>;
@@ -57,10 +57,14 @@ export async function startFacebookPageAuthorization(req:NextRequest):Promise<Ne
   const actor=await currentAdmin(req);
   if(!actor)return failure("admin_required",403);
   const config=getFacebookOAuthConfig();if(!config)return failure("not_configured");
-  const state="fbpage."+randomBytes(32).toString("hex"),binding=randomBytes(32).toString("base64url");
-  const saved=await facebookConnectionRpc("oauth_start",{
+  const requested=req.nextUrl.searchParams.getAll("pageId");
+  if(requested.length>1||(requested.length===1&&!validFacebookPageId(requested[0])))return failure("page_missing",400);
+  const pageId=requested[0]??FACEBOOK_PAGE_ID;
+  const managed=pageId!==FACEBOOK_PAGE_ID;
+  const state=(managed?"fbmanaged.":"fbpage.")+randomBytes(32).toString("hex"),binding=randomBytes(32).toString("base64url");
+  const saved=await facebookConnectionRpc(managed?"managed_oauth_start":"oauth_start",{
    p_state_hash:facebookHash("oauth-state",state),p_browser_hash:facebookBrowserSessionHash(binding,actor.session),
-   p_callback_browser_hash:facebookHash("callback-browser",binding),p_authorized_by:actor.id,p_origin:FACEBOOK_ADMIN_ORIGIN,
+   p_callback_browser_hash:facebookHash("callback-browser",binding),p_authorized_by:actor.id,p_origin:FACEBOOK_ADMIN_ORIGIN,...(managed?{p_page_id:pageId}:{}),
   });
   if(saved.outcome!=="started")return failure("unavailable");
   const url=new URL("https://www.facebook.com/"+config.apiVersion+"/dialog/oauth");
@@ -87,7 +91,8 @@ function continuationLanding(state:string):NextResponse{
 }
 
 async function graph(config:FacebookOAuthConfig,path:string,params:Record<string,string>,auth:string|null,code:FacebookCallbackCode,deadline:number,method:"GET"|"POST"="GET"):Promise<Json>{
- if(!new RegExp("^(oauth/access_token|debug_token|me(?:/accounts)?|"+FACEBOOK_PAGE_ID+"/(?:published_posts|subscribed_apps)|"+FACEBOOK_APP_ID+"/subscriptions)$").test(path))throw tokenError(code);
+ const pageId=config.pageId??FACEBOOK_PAGE_ID;
+ if(!validFacebookPageId(pageId)||!new RegExp("^(oauth/access_token|debug_token|me(?:/accounts)?|"+pageId+"/(?:published_posts|subscribed_apps)|"+FACEBOOK_APP_ID+"/subscriptions)$").test(path))throw tokenError(code);
  const remaining=deadline-Date.now();if(remaining<=0)throw tokenError(code);
  const url=new URL("https://graph.facebook.com/"+config.apiVersion+"/"+path),headers:Record<string,string>={Accept:"application/json"};
  if(auth)headers.Authorization="Bearer "+auth;
@@ -130,10 +135,10 @@ function expiry(value:unknown,required=false):string|null{
  if(value===0)return null;
  try{return new Date(value*1000).toISOString();}catch{throw tokenError("token_invalid");}
 }
-function validateToken(data:Json,type:"USER"|"PAGE"){
+function validateToken(data:Json,type:"USER"|"PAGE",pageId:string){
  const token=facebookObject(data.data);
  if(!token||token.is_valid!==true||token.app_id!==FACEBOOK_APP_ID||(token.type!==undefined&&token.type!==type)||
-  (type==="PAGE"&&token.profile_id!==undefined&&token.profile_id!==FACEBOOK_PAGE_ID)||!numeric(token.user_id))throw tokenError("token_invalid");
+  (type==="PAGE"&&token.profile_id!==undefined&&token.profile_id!==pageId)||!numeric(token.user_id))throw tokenError("token_invalid");
  const expiresAt=expiry(token.expires_at,true),dataAccessExpiresAt=expiry(token.data_access_expires_at);
  if(!Array.isArray(token.scopes)||token.scopes.length>100||!token.scopes.every(scope=>typeof scope==="string"&&/^[a-z][a-z0-9_]{0,79}$/.test(scope)))throw tokenError("scope_missing");
  const scopes=token.scopes as string[];
@@ -144,7 +149,7 @@ function validateToken(data:Json,type:"USER"|"PAGE"){
   for(const raw of granular){
    const grant=facebookObject(raw);if(!grant||typeof grant.scope!=="string")throw tokenError("scope_missing");
    if(grant.scope!==scope||grant.target_ids===undefined)continue;
-   if(!Array.isArray(grant.target_ids)||!grant.target_ids.every(id=>typeof id==="string"&&/^[0-9]+$/.test(id)||typeof id==="number"&&Number.isSafeInteger(id)&&id>0)||!grant.target_ids.some(id=>String(id)===FACEBOOK_PAGE_ID))throw tokenError("scope_missing");
+   if(!Array.isArray(grant.target_ids)||!grant.target_ids.every(id=>typeof id==="string"&&/^[0-9]+$/.test(id)||typeof id==="number"&&Number.isSafeInteger(id)&&id>0)||!grant.target_ids.some(id=>String(id)===pageId))throw tokenError("scope_missing");
   }
  }
  return {scopes,userId:token.user_id,expiresAt,dataAccessExpiresAt};
@@ -157,10 +162,10 @@ function requiredTasks(value:unknown):boolean{
 }
 async function selectedPageToken(config:FacebookOAuthConfig,userToken:string,deadline:number):Promise<string>{
  const seen=new Set<string>();let after:string|null=null;
- for(let page=0;page<5;page++){
-  const data=await graph(config,"me/accounts",{fields:"id,name,tasks,access_token",limit:"50",...(after?{after}:{})},userToken,"page_missing",deadline);
+ while(Date.now()<deadline){
+  const data=await graph(config,"me/accounts",{fields:"id,name,tasks,access_token",limit:"100",...(after?{after}:{})},userToken,"page_missing",deadline);
   if(!Array.isArray(data.data)||data.data.length>100)throw tokenError("page_missing");
-  const matching=data.data.map(facebookObject).filter(row=>row?.id===FACEBOOK_PAGE_ID);
+  const matching=data.data.map(facebookObject).filter(row=>row?.id===config.pageId);
   if(matching.length>1)throw tokenError("token_invalid");
   if(matching.length===1){const page=matching[0]!;if(!validFacebookToken(page.access_token)||!requiredTasks(page.tasks))throw tokenError("page_access_failed");return page.access_token;}
   const next=nextCursor(data,"page_missing");if(!next)break;
@@ -171,13 +176,13 @@ async function selectedPageToken(config:FacebookOAuthConfig,userToken:string,dea
 async function verifyPageRead(config:FacebookOAuthConfig,pageToken:string,deadline:number):Promise<void>{
  const [identity,posts]=await Promise.all([
   graph(config,"me",{fields:"id"},pageToken,"token_invalid",deadline),
-  graph(config,FACEBOOK_PAGE_ID+"/published_posts",{fields:"id,from{id},comments.limit(1){id,message,can_reply_privately}",limit:"1"},pageToken,"page_access_failed",deadline),
+  graph(config,config.pageId+"/published_posts",{fields:"id,from{id},comments.limit(1){id,message,can_reply_privately}",limit:"1"},pageToken,"page_access_failed",deadline),
  ]);
- if(identity.id!==FACEBOOK_PAGE_ID)throw tokenError("token_invalid");
+ if(identity.id!==config.pageId)throw tokenError("token_invalid");
  if(!Array.isArray(posts.data)||posts.data.length>1)throw tokenError("page_access_failed");
  for(const raw of posts.data){
   const post=facebookObject(raw),comments=facebookObject(post?.comments);
-  if(!post||typeof post.id!=="string"||(!numeric(post.id)&&!new RegExp("^"+FACEBOOK_PAGE_ID+"_[0-9]{5,80}$").test(post.id))||facebookObject(post.from)?.id!==FACEBOOK_PAGE_ID||!Array.isArray(comments?.data))throw tokenError("page_access_failed");
+  if(!post||typeof post.id!=="string"||(!numeric(post.id)&&!new RegExp("^"+config.pageId+"_[0-9]{5,80}$").test(post.id))||facebookObject(post.from)?.id!==config.pageId||!Array.isArray(comments?.data))throw tokenError("page_access_failed");
   for(const rawComment of comments.data){const comment=facebookObject(rawComment);if(!comment||typeof comment.id!=="string"||!/^[0-9]{5,80}(_[0-9]{5,80}){0,2}$/.test(comment.id)||typeof comment.can_reply_privately!=="boolean")throw tokenError("page_access_failed");}
  }
 }
@@ -201,10 +206,11 @@ function appSubscription(rows:Json[]):{exists:boolean;active:boolean;fields:stri
 }
 const saleFields=["messages","messaging_postbacks","messaging_referrals"] as const;
 export async function verifySaleSubscriptions(config:FacebookOAuthConfig,pageToken:string,deadline:number,includeFeed=false){
+ const pageId=config.pageId??FACEBOOK_PAGE_ID;
  const required=includeFeed?[...saleFields,"feed"]:[...saleFields];
  const hasRequired=(values:string[])=>required.every(field=>values.includes(field));
  const appAuth=FACEBOOK_APP_ID+"|"+config.appSecret;
- const readPage=()=>graphList(config,FACEBOOK_PAGE_ID+"/subscribed_apps",{fields:"id,subscribed_fields",limit:"100"},pageToken,"subscription_failed",deadline);
+ const readPage=()=>graphList(config,pageId+"/subscribed_apps",{fields:"id,subscribed_fields",limit:"100"},pageToken,"subscription_failed",deadline);
  const readApp=()=>graphList(config,FACEBOOK_APP_ID+"/subscriptions",{},appAuth,"subscription_failed",deadline);
  const [pageRows,appRows]=await Promise.all([readPage(),readApp()]);
  const beforePage=pageSubscription(pageRows),beforeApp=appSubscription(appRows);
@@ -217,7 +223,7 @@ export async function verifySaleSubscriptions(config:FacebookOAuthConfig,pageTok
   if(ack.success!==true&&ack.success!=="true")throw tokenError("subscription_failed");
  }
  if(!hasRequired(beforePage.fields)){
-  const ack=await graph(config,FACEBOOK_PAGE_ID+"/subscribed_apps",{subscribed_fields:[...new Set([...beforePage.fields,...required])].join(",")},pageToken,"subscription_failed",deadline,"POST");
+  const ack=await graph(config,pageId+"/subscribed_apps",{subscribed_fields:[...new Set([...beforePage.fields,...required])].join(",")},pageToken,"subscription_failed",deadline,"POST");
   if(ack.success!==true&&ack.success!=="true")throw tokenError("subscription_failed");
  }
  const [pageAfter,appAfter]=await Promise.all([readPage(),readApp()]);
@@ -231,9 +237,13 @@ async function completeFacebookAuthorization(req:NextRequest,binding:string):Pro
  const state=req.cookies.get(FACEBOOK_OAUTH_CONTINUE_COOKIE)?.value||"";
  if(!validFacebookState(state))return facebookCallbackRedirect("invalid_state");
  const actor=await currentAdmin(req);if(!actor)return facebookCallbackRedirect("admin_required");
- const config=getFacebookOAuthConfig();if(!config)return facebookCallbackRedirect("not_configured");
- const attempt=await facebookConnectionRpc("oauth_consume",{p_state_hash:facebookHash("oauth-state",state),p_browser_hash:facebookBrowserSessionHash(binding,actor.session),p_authorized_by:actor.id,p_origin:FACEBOOK_ADMIN_ORIGIN});
+ const appConfig=getFacebookOAuthConfig();if(!appConfig)return facebookCallbackRedirect("not_configured");
+ const managed=state.startsWith("fbmanaged.");
+ const attempt=await facebookConnectionRpc(managed?"managed_oauth_consume":"oauth_consume",{p_state_hash:facebookHash("oauth-state",state),p_browser_hash:facebookBrowserSessionHash(binding,actor.session),p_authorized_by:actor.id,p_origin:FACEBOOK_ADMIN_ORIGIN});
  if(attempt.outcome!=="consumed"||attempt.authorized_by!==actor.id||!validFacebookVersion(attempt.attempt_id)||!validFacebookVersion(attempt.exchange_token)||!validFacebookVersion(attempt.expected_version))return facebookCallbackRedirect("invalid_state");
+ const pageId=managed?attempt.page_id:FACEBOOK_PAGE_ID;
+ if(!validFacebookPageId(pageId)||(managed&&pageId===FACEBOOK_PAGE_ID))return facebookCallbackRedirect("invalid_state");
+ const config={...appConfig,pageId};
  if(attempt.callback_result==="cancelled"||attempt.callback_result==="oauth_failed")return facebookCallbackRedirect(attempt.callback_result);
  if(attempt.callback_result!=="code"||typeof attempt.code_cipher!=="string")return facebookCallbackRedirect("invalid_state");
  let code:string;try{code=openFacebookSecret(attempt.code_cipher,"oauth-code");}catch{return facebookCallbackRedirect("invalid_state");}
@@ -242,27 +252,27 @@ async function completeFacebookAuthorization(req:NextRequest,binding:string):Pro
  const userToken=exchangedToken(await graph(config,"oauth/access_token",{client_id:FACEBOOK_APP_ID,client_secret:config.appSecret,redirect_uri:FACEBOOK_OAUTH_CALLBACK,code},null,"oauth_failed",deadline));
  const longToken=exchangedToken(await graph(config,"oauth/access_token",{grant_type:"fb_exchange_token",client_id:FACEBOOK_APP_ID,client_secret:config.appSecret,fb_exchange_token:userToken},null,"oauth_failed",deadline));
  const appAuth=FACEBOOK_APP_ID+"|"+config.appSecret;
- const userMetadata=validateToken(await graph(config,"debug_token",{input_token:longToken},appAuth,"token_invalid",deadline),"USER");
+ const userMetadata=validateToken(await graph(config,"debug_token",{input_token:longToken},appAuth,"token_invalid",deadline),"USER",config.pageId);
  const pageToken=await selectedPageToken(config,longToken,deadline);
- const metadata=validateToken(await graph(config,"debug_token",{input_token:pageToken},appAuth,"token_invalid",deadline),"PAGE");
+ const metadata=validateToken(await graph(config,"debug_token",{input_token:pageToken},appAuth,"token_invalid",deadline),"PAGE",config.pageId);
  if(metadata.userId!==userMetadata.userId)throw tokenError("token_invalid");
  await verifyPageRead(config,pageToken,deadline);
  await verifySaleSubscriptions(config,pageToken,deadline,true);
  const finishArgs={
-  p_attempt_id:attempt.attempt_id,p_exchange_token:attempt.exchange_token,p_authorized_by:actor.id,p_page_token_cipher:sealFacebookSecret(pageToken,"page-token"),
-  p_verified_metadata:{app_id:FACEBOOK_APP_ID,page_id:FACEBOOK_PAGE_ID,granted_scopes:[...new Set(metadata.scopes.filter(scope=>(FACEBOOK_REQUIRED_PAGE_SCOPES as readonly string[]).includes(scope)||scope==="business_management"))],verified_at:new Date().toISOString(),token_expires_at:metadata.expiresAt,data_access_expires_at:metadata.dataAccessExpiresAt},
+  p_attempt_id:attempt.attempt_id,p_exchange_token:attempt.exchange_token,p_authorized_by:actor.id,p_page_token_cipher:sealFacebookSecret(pageToken,"page-token",config.pageId),
+  p_verified_metadata:{app_id:FACEBOOK_APP_ID,page_id:config.pageId,granted_scopes:[...new Set(metadata.scopes.filter(scope=>(FACEBOOK_REQUIRED_PAGE_SCOPES as readonly string[]).includes(scope)||scope==="business_management"))],verified_at:new Date().toISOString(),token_expires_at:metadata.expiresAt,data_access_expires_at:metadata.dataAccessExpiresAt},
  };
  let saved:Json;
- try{saved=await facebookConnectionRpc("oauth_finish",finishArgs);}
+ try{saved=await facebookConnectionRpc(managed?"managed_oauth_finish":"oauth_finish",finishArgs);}
  catch{
   // The DB may have committed before its response was lost. Reuse the exact
   // receipt and ciphertext; never repeat the provider code exchange or writes.
-  saved=await facebookConnectionRpc("oauth_finish",finishArgs);
+  saved=await facebookConnectionRpc(managed?"managed_oauth_finish":"oauth_finish",finishArgs);
  }
  if(saved.outcome!=="connected"||!validFacebookVersion(saved.version))return facebookCallbackRedirect("connection_changed");
  // Refresh connection diagnostics even while the user has paused the worker.
  // This invokes no queue, sends no messages, and never changes either enable gate.
- try{after(async()=>{
+ if(config.pageId===FACEBOOK_PAGE_ID)try{after(async()=>{
   let timer:ReturnType<typeof setTimeout>|undefined;
   try{await Promise.race([
    (async()=>{const {refreshCommentAccess}=await import("./ai-comment-leads");await refreshCommentAccess();})().catch(()=>{}),
@@ -288,7 +298,7 @@ export async function handleFacebookPageCallback(req:NextRequest):Promise<NextRe
   if(error&&code)return facebookCallbackRedirect("invalid_state");
   const result=error?(error==="access_denied"?"cancelled":"oauth_failed"):"code";
   if(result==="code"&&(!code||code.length>8192||/[^\x21-\x7e]/.test(code)))return facebookCallbackRedirect("oauth_failed");
-  const staged=await facebookConnectionRpc("oauth_stage_callback",{p_state_hash:facebookHash("oauth-state",state),p_callback_browser_hash:facebookHash("callback-browser",binding),p_code_cipher:result==="code"?sealFacebookSecret(code,"oauth-code"):null,p_callback_result:result});
+  const staged=await facebookConnectionRpc(state.startsWith("fbmanaged.")?"managed_oauth_stage_callback":"oauth_stage_callback",{p_state_hash:facebookHash("oauth-state",state),p_callback_browser_hash:facebookHash("callback-browser",binding),p_code_cipher:result==="code"?sealFacebookSecret(code,"oauth-code"):null,p_callback_result:result});
   if(staged.outcome!=="staged")return facebookCallbackRedirect("invalid_state");
   return continuationLanding(state);
  }catch(error){return facebookCallbackRedirect(error instanceof FacebookAuthorizationError?error.code:"unavailable");}

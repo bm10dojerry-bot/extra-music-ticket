@@ -1,8 +1,7 @@
-import {bellPageId,bellPageToken,withMessengerPage} from "../../../../lib/messenger-page-scope";
+import {managedMessengerPageIds,withMessengerPage} from "../../../../lib/messenger-page-scope";
 import {NextRequest,NextResponse} from "next/server";
 import {requireRole,staffDb,type Staff} from "../../../../lib/staff-auth";
 import {getMessengerConfig,sendMessengerPageMessage} from "../../../../lib/facebook-messenger";
-import {getAiSalesSettings,type AiSettings} from "../../../../lib/ai-sales";
 
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
@@ -20,7 +19,11 @@ const chatsPath="extra_support_chats?select="+fields+"&order=updated_at.desc&lim
 const needReply=(c:Chat)=>c.status==="open"&&!!c.last_customer_at&&(!c.last_staff_at||new Date(c.last_customer_at).getTime()>new Date(c.last_staff_at).getTime());
 const outcomeError=(outcome:string)=>outcome==="forbidden"?403:outcome==="not_found"?404:outcome==="invalid"||outcome==="invalid_target"||outcome==="invalid_body"||outcome==="invalid_name"?400:409;
 const publicResult=(r:Result)=>r.outcome==="assigned"||r.outcome==="already_assigned"||r.outcome==="updated"||r.outcome==="sent"||r.outcome==="released";
-const withAi=(chat:Chat,settings:AiSettings|null):Chat=>({...chat,aiManaged:Boolean(settings?.enabled&&chat.channel==="messenger"&&chat.messenger_page_id===settings.page_id&&chat.ai_mode==="auto"&&chat.ai_started_at)});
+async function activeAiPages():Promise<Set<string>>{
+ const rows=await staffDb("extra_messenger_ai_settings?enabled=eq.true&select=page_id") as {page_id:string}[];
+ return new Set(rows.map(row=>row.page_id));
+}
+const withAi=(chat:Chat,pages:Set<string>):Chat=>({...chat,aiManaged:Boolean(chat.channel==="messenger"&&chat.messenger_page_id&&pages.has(chat.messenger_page_id)&&chat.ai_mode==="auto"&&chat.ai_started_at)});
 async function oneChat(id:string):Promise<Chat|null>{
  const rows=await staffDb("extra_support_chats?id=eq."+encodeURIComponent(id)+"&select="+fields+"&limit=1") as Chat[];
  return rows[0]||null;
@@ -32,7 +35,7 @@ export async function GET(req:NextRequest){
  const actor=await access();if(!actor)return reply({error:"Cần đăng nhập tài khoản Sale hoặc Admin"},403);
  const id=req.nextUrl.searchParams.get("chatId")||"";
  try{
-  const aiSettings=await getAiSalesSettings();
+  const aiSettings=await activeAiPages();
   if(id){
    if(!validId(id))return reply({error:"Mã cuộc trò chuyện không hợp lệ"},400);
    const chat=await oneChat(id);
@@ -57,7 +60,7 @@ export async function GET(req:NextRequest){
    myOpenCount:chats.filter(c=>c.status==="open"&&c.assigned_staff_id===actor.id).length,
    waitingCount:chats.filter(c=>c.status==="open"&&!c.assigned_staff_id&&!c.aiManaged).length,
    needReplyCount:visible.filter(c=>!c.aiManaged&&needReply(c)).length,
-   aiEnabled:Boolean(aiSettings?.enabled),
+   aiEnabled:aiSettings.size>0,
    messengerConfigured:Boolean(getMessengerConfig())
   });
  }catch(e){console.warn("[support-chat] Staff read failed",e instanceof Error?e.message:"unknown");return reply({error:"Chưa tải được tin nhắn hỗ trợ"},503)}
@@ -73,7 +76,7 @@ export async function POST(req:NextRequest){
   // Messenger chats originate in Meta. Confirm channel and assignment before sending outbound.
   const chat=await oneChat(id);
   if(!chat)return reply({error:"Không tìm thấy cuộc trò chuyện"},404);
-  if(withAi(chat,await getAiSalesSettings()).aiManaged)return reply({error:"AI đang phụ trách cuộc trò chuyện. Admin có thể tiếp quản tại mục AI bán vé."},409);
+  if(withAi(chat,await activeAiPages()).aiManaged)return reply({error:"AI đang phụ trách cuộc trò chuyện. Admin có thể tiếp quản tại mục AI bán vé."},409);
   const sending=await staffDb("extra_messenger_ai_outbox?chat_id=eq."+id+"&state=eq.sending&send_started_at=gt."+encodeURIComponent(new Date(Date.now()-30000).toISOString())+"&select=id&limit=1") as {id:string}[];
   if(sending.length)return reply({error:"AI đang hoàn tất một phản hồi. Vui lòng thử lại sau ít giây."},409);
   if(chat.status!=="open")return reply({error:"Cuộc trò chuyện đã đóng"},409);
@@ -83,7 +86,7 @@ export async function POST(req:NextRequest){
    if(!configs)return reply({error:"Messenger API chưa được kết nối với Fanpage. Chưa gửi tin."},503);
    const rec=await staffDb("extra_support_chats?id=eq."+encodeURIComponent(id)+"&select=messenger_page_id,messenger_psid&limit=1") as {messenger_page_id:string|null;messenger_psid:string|null}[];
    const dest=rec[0];
-   if(!dest?.messenger_psid||(dest.messenger_page_id!==configs.pageId&&!(dest.messenger_page_id===bellPageId&&bellPageToken())))return reply({error:"Cuộc chat không thuộc Fanpage được cấp quyền"},409);
+   if(!dest?.messenger_psid||!dest.messenger_page_id||!(await managedMessengerPageIds(dest.messenger_page_id)).includes(dest.messenger_page_id))return reply({error:"Cuộc chat không thuộc Fanpage được cấp quyền"},409);
    // Do not store a staff reply as sent when Meta rejects the outbound message.
    await withMessengerPage(dest.messenger_page_id!,()=>sendMessengerPageMessage(dest.messenger_psid!,body));
   }
@@ -107,7 +110,7 @@ export async function PATCH(req:NextRequest){
   let result:Result;
   if(["claim","transfer","auto"].includes(action)){
    const current=await oneChat(id);
-   if(current&&withAi(current,await getAiSalesSettings()).aiManaged)return reply({error:"AI đang phụ trách; hãy tiếp quản tại mục AI bán vé trước khi phân công."},409);
+   if(current&&withAi(current,await activeAiPages()).aiManaged)return reply({error:"AI đang phụ trách; hãy tiếp quản tại mục AI bán vé trước khi phân công."},409);
    const target=String(input?.targetStaffId||"");
    if(action==="transfer"&&target&&!validId(target))return reply({error:"Nhân viên nhận chuyển không hợp lệ"},400);
    result=await dbRpc<Result>("extra_support_staff_route",{p_chat_id:id,p_actor_id:dbActor(actor),p_is_manager:manager(actor),p_mode:action,p_target:action==="transfer"&&target?target:null});

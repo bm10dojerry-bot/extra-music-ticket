@@ -1,6 +1,7 @@
 import {after,NextRequest,NextResponse} from "next/server";
 import {requireRole,staffDb} from "../../../../lib/staff-auth";
 import {getMessengerConfig,getMessengerGraphConfig} from "../../../../lib/facebook-messenger";
+import {managedMessengerPageIds,withMessengerPage} from "../../../../lib/messenger-page-scope";
 import {getFacebookOAuthConfig} from "../../../../lib/facebook-page-connection";
 import {verifySaleSubscriptions} from "../../../../lib/facebook-page-oauth";
 import {aiRpc,aiSalesConfigurationReady,getAiSalesSettings,probeAiSalesModel,runAiSalesQueue} from "../../../../lib/ai-sales";
@@ -26,11 +27,20 @@ async function orderMetadata(codes:string[]):Promise<Order[]>{
  }
  return result;
 }
-export async function GET(){
+async function forManagedPage(req:NextRequest,task:(pageId:string,pages:string[])=>Promise<Response>){
+ const requested=new URL(req.url).searchParams.getAll("pageId");
+ if(requested.length>1)return reply({error:"Chỉ chọn một Fanpage."},400);
+ const pages=await managedMessengerPageIds();
+ const initial=getMessengerConfig()?.pageId;
+ const pageId=requested[0]??(initial&&pages.includes(initial)?initial:pages[0]);
+ if(!pageId||!pages.includes(pageId))return reply({error:"Fanpage chưa kết nối Messenger."},404);
+ return withMessengerPage(pageId,()=>task(pageId,pages));
+}
+export async function GET(req:NextRequest){
  if(!await requireRole(["admin"]))return reply({error:"Chỉ Admin được xem quản lý AI bán vé."},403);
- try{
+ try{return await forManagedPage(req,async(pageId,pages)=>{
   const settings=await getAiSalesSettings();
-  if(!settings)return reply({enabled:false,ready:false,modelLabel:AI_SALES_MODEL_LABEL,readinessMessage:"Chưa khởi tạo cấu hình AI cho Fanpage.",updatedAt:new Date().toISOString(),totals:{successful:0,unsuccessful:0,inProgress:0,revenue:0},conversations:[]} satisfies AiSalesAdminResponse);
+  if(!settings)return reply({pageId,pages,enabled:false,ready:false,modelLabel:AI_SALES_MODEL_LABEL,readinessMessage:"Chưa khởi tạo cấu hình AI cho Fanpage.",updatedAt:new Date().toISOString(),totals:{successful:0,unsuccessful:0,inProgress:0,revenue:0},conversations:[]} satisfies AiSalesAdminResponse);
   const page=encodeURIComponent(settings.page_id),relation="extra_support_chats!inner(id,customer_name,ai_mode)",scope="&extra_support_chats.messenger_page_id=eq."+page;
   const [active,outcomes,totals,shows,watchdog]=await Promise.all([
    staffDb("extra_messenger_ai_state?select=chat_id,status,summary,reason,current_order_code,updated_at,"+relation+scope+"&status=in.(in_progress,awaiting_payment,needs_attention)&order=updated_at.desc&limit=250") as Promise<Active[]>,
@@ -51,8 +61,8 @@ export async function GET(){
   ].sort((a,b)=>Date.parse(b.updatedAt)-Date.parse(a.updatedAt));
   const configured=aiSalesConfigurationReady(),ready=configured&&!!settings.provider_checked_at&&!settings.provider_error;
   const notificationEmail=(process.env.REPORT_TO_EMAIL||"").trim();
-  return reply({enabled:settings.enabled,ready,modelLabel:AI_SALES_MODEL_LABEL,readinessMessage:!configured?"Cấu hình AI, Messenger, thanh toán hoặc email chưa đầy đủ.":settings.provider_error||(!settings.provider_checked_at?"Đang chờ kiểm tra kết nối AI thực tế.":null),updatedAt:new Date().toISOString(),totals,conversations,watchdog,notificationEmailConfigured:Boolean(process.env.RESEND_API_KEY&&process.env.REPORT_FROM_EMAIL&&notificationEmail),notificationEmail:notificationEmail||null,limited:active.length===250||outcomes.length===250} satisfies AiSalesAdminResponse);
- }catch{console.warn("[ai-sales] Admin read unavailable");return reply({error:"Chưa tải được trạng thái AI bán vé. Vui lòng thử lại."},503);}
+  return reply({pageId,pages,enabled:settings.enabled,ready,modelLabel:AI_SALES_MODEL_LABEL,readinessMessage:!configured?"Cấu hình AI, Messenger, thanh toán hoặc email chưa đầy đủ.":settings.provider_error||(!settings.provider_checked_at?"Đang chờ kiểm tra kết nối AI thực tế.":null),updatedAt:new Date().toISOString(),totals,conversations,watchdog,notificationEmailConfigured:Boolean(process.env.RESEND_API_KEY&&process.env.REPORT_FROM_EMAIL&&notificationEmail),notificationEmail:notificationEmail||null,limited:active.length===250||outcomes.length===250} satisfies AiSalesAdminResponse);
+ });}catch{console.warn("[ai-sales] Admin read unavailable");return reply({error:"Chưa tải được trạng thái AI bán vé. Vui lòng thử lại."},503);}
 }
 export async function PATCH(req:NextRequest){
  if(!allowedOrigin(req))return reply({error:"Nguồn yêu cầu không hợp lệ."},403);
@@ -60,13 +70,12 @@ export async function PATCH(req:NextRequest){
  if(Number(req.headers.get("content-length")||0)>3000)return reply({error:"Yêu cầu quá dài."},413);
  const input=await req.json().catch(()=>null);
  let modeResult:{mode:"ai"|"manual";paused:boolean;inFlight:boolean}|undefined;
- try{
-  const pageId=getMessengerConfig()?.pageId;if(!pageId)return reply({error:"Messenger chưa sẵn sàng."},503);
+ try{return await forManagedPage(req,async pageId=>{
   if(input?.action==="connect_ad_referrals"){
    const config=getFacebookOAuthConfig(),messenger=await getMessengerGraphConfig();
-   if(!config||!messenger||config.pageId!==messenger.pageId)return reply({error:"Chưa xác minh được kết nối của fanpage 1 EXTRA."},503);
+   if(!config||!messenger||pageId!==messenger.pageId)return reply({error:"Chưa xác minh được kết nối của Fanpage."},503);
    try{
-    const subscription=await verifySaleSubscriptions(config,messenger.pageToken,Date.now()+30000);
+    const subscription=await verifySaleSubscriptions({...config,pageId},messenger.pageToken,Date.now()+30000);
     return reply({ok:true,...subscription});
    }catch{return reply({error:"Meta chưa xác nhận kết nối nguồn quảng cáo cho ứng dụng và fanpage."},503);}
   }
@@ -86,7 +95,7 @@ export async function PATCH(req:NextRequest){
    if(result.mode!==(input.mode==="ai"?"auto":"manual"))return reply({error:"Chưa xác minh được trạng thái AI của cuộc trò chuyện."},409);
    modeResult={mode:input.mode,paused:result.paused===true,inFlight:result.in_flight===true};
   }else return reply({error:"Yêu cầu không hợp lệ."},400);
-  after(async()=>{try{await runAiSalesQueue({maxJobs:3});await sendAiSalesOwnerNotifications()}catch{console.warn("[ai-sales] Admin follow-up deferred")}});
+  after(()=>withMessengerPage(pageId,async()=>{await runAiSalesQueue({maxJobs:3});await sendAiSalesOwnerNotifications()}).catch(()=>console.warn("[ai-sales] Admin follow-up deferred")));
   return reply({ok:true,...modeResult});
- }catch{console.warn("[ai-sales] Admin change unavailable");return reply({error:"Chưa cập nhật được AI bán vé. Vui lòng thử lại."},503);}
+ });}catch{console.warn("[ai-sales] Admin change unavailable");return reply({error:"Chưa cập nhật được AI bán vé. Vui lòng thử lại."},503);}
 }

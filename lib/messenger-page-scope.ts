@@ -9,8 +9,44 @@ export function currentMessengerPage() {
   return pageScope.getStore() ?? process.env.META_MESSENGER_PAGE_ID ?? "";
 }
 
-export function withMessengerPage<T>(pageId: string, task: () => T) {
-  if (!pageId || (pageId !== process.env.META_MESSENGER_PAGE_ID && pageId !== bellPageId)) {
+/** Only the verified connection registry can grant a Page access to the worker. */
+export async function managedMessengerPageIds(onlyPage?: string): Promise<string[]> {
+  if (onlyPage !== undefined && !/^[0-9]{5,40}$/.test(onlyPage)) return [];
+  const {staffDb} = await import("./staff-auth");
+  const pages = new Set<string>();
+  const batchSize = 100;
+  const filter = onlyPage ? "&page_id=eq." + onlyPage : "";
+  for (let offset = 0; ; offset += batchSize) {
+    const path = "rpc/extra_facebook_managed_pages?order=page_id&limit=" + batchSize + "&offset=" + offset + filter;
+    let rows:unknown;
+    try {
+      rows = await staffDb(path, {method:"POST", body:"{}", signal:AbortSignal.timeout(6000)});
+    } catch (error) {
+      const {missingFacebookRpc,getFacebookPageConnectionStatus,FACEBOOK_PAGE_ID} = await import("./facebook-page-connection");
+      if (!missingFacebookRpc(error)) throw error;
+      const legacy = new Set<string>();
+      if ((!onlyPage || onlyPage===bellPageId) && bellPageToken()) legacy.add(bellPageId);
+      if ((!onlyPage || onlyPage===FACEBOOK_PAGE_ID) && process.env.META_MESSENGER_PAGE_ID===FACEBOOK_PAGE_ID) {
+        const status = await getFacebookPageConnectionStatus();
+        if (!status) throw new Error("Primary Messenger Page registry is unavailable");
+        if ((status.mode==="stored" && status.connected && !status.expired) || (status.mode==="env" && process.env.META_MESSENGER_PAGE_ACCESS_TOKEN)) legacy.add(FACEBOOK_PAGE_ID);
+      }
+      return [...legacy];
+    }
+    if (!Array.isArray(rows)) throw new Error("Messenger Page registry is unavailable");
+    for (const row of rows) {
+      if (typeof row?.page_id !== "string" || !/^[0-9]{5,40}$/.test(row.page_id)) continue;
+      const hasEnv = row.page_id === bellPageId ? Boolean(bellPageToken())
+        : row.page_id === process.env.META_MESSENGER_PAGE_ID && Boolean(process.env.META_MESSENGER_PAGE_ACCESS_TOKEN);
+      if (row.credential_mode === "stored" || (row.credential_mode === "env" && hasEnv)) pages.add(row.page_id);
+    }
+    if (onlyPage || rows.length < batchSize) return [...pages];
+  }
+}
+
+export async function withMessengerPage<T>(pageId: string, task: () => Promise<T>): Promise<T> {
+  if (pageScope.getStore() === pageId) return task();
+  if (!/^[0-9]{5,40}$/.test(pageId) || !(await managedMessengerPageIds(pageId)).includes(pageId)) {
     throw new Error("Unconfigured Messenger Page");
   }
   return pageScope.run(pageId, task);

@@ -6,12 +6,13 @@ const source=fs.readFileSync(require("node:path").join(__dirname,"../app/api/adm
 const code=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
 const chatId="00000000-0000-4000-8000-000000000001";
 const pageId="1223940670813189";
-function fixture({actor={id:"owner",role:"admin"},chatExists=true,settings={enabled:true,provider_checked_at:"2026-11-30",provider_error:null},result={outcome:"updated",mode:"manual",paused:true,in_flight:false}}={}){
+function fixture({managedPages=[pageId],actor={id:"owner",role:"admin"},chatExists=true,settings={enabled:true,provider_checked_at:"2026-11-30",provider_error:null},result={outcome:"updated",mode:"manual",paused:true,in_flight:false}}={}){
  const calls=[],afterCalls=[],auth=[];
  const mocks={
   "next/server":{NextResponse:{json:(body,init)=>new Response(JSON.stringify(body),{...init,headers:{"content-type":"application/json",...init.headers}})},after:fn=>afterCalls.push(fn)},
   "../../../../lib/staff-auth":{requireRole:async roles=>{auth.push(roles);return actor&&roles.includes(actor.role)?actor:null;},staffDb:async path=>{calls.push(["db",path]);return chatExists?[{id:chatId}]:[];}},
   "../../../../lib/facebook-messenger":{getMessengerConfig:()=>({pageId})},
+  "../../../../lib/messenger-page-scope":{managedMessengerPageIds:async()=>managedPages,withMessengerPage:async(_id,work)=>work()},
   "../../../../lib/facebook-page-connection":{},
   "../../../../lib/facebook-page-oauth":{},
   "../../../../lib/ai-sales":{aiRpc:async(name,args)=>{calls.push(["rpc",name,args]);return result;},getAiSalesSettings:async()=>settings,aiSalesConfigurationReady:()=>true,runAiSalesQueue:async()=>{throw Error("Test must not run an external worker");}},
@@ -68,3 +69,17 @@ test("malformed chat id and mode never invoke a control RPC",async()=>{
  }
 });
 
+
+test("an admin can take over a chat on a connected second Page only",async()=>{
+ const second="872878119252348";
+ const f=fixture({managedPages:[pageId,second]});
+ const makeRequest=id=>new Request("https://iextra.net/api/admin/ai-sales?pageId="+id,{
+  method:"PATCH",headers:{host:"iextra.net",origin:"https://iextra.net","content-type":"application/json"},
+  body:JSON.stringify({action:"set_mode",chatId,mode:"manual"}),
+ });
+ assert.equal((await f.PATCH(makeRequest("10000000000999"))).status,404);
+ assert.deepEqual(f.calls,[]);
+ assert.equal((await f.PATCH(makeRequest(second))).status,200);
+ assert.equal(f.calls.find(x=>x[0]==="rpc")[2].p_page_id,second);
+ assert.match(f.calls.find(x=>x[0]==="db")[1],new RegExp("messenger_page_id=eq."+second));
+});
