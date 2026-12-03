@@ -5,7 +5,7 @@ export const posterPrices = {
   "khanh-phuong-1912": {A:599000,B:449000,C:399000,D:299000},
   "ho-quang-hieu-2412": {A:599000,B:449000,C:399000,D:299000},
   "khac-viet-2612": {A:599000,B:449000,C:399000,D:299000},
-  "thai-hoc-3112": {A:599000,B:449000,C:399000,D:299000},
+  "thai-hoc-3112": {A:399000,B:349000,C:249000,D:199000},
 };
 export function hasPoster(showId:string) {
   return Object.prototype.hasOwnProperty.call(posterPrices,showId);
