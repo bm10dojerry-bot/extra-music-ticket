@@ -48,6 +48,28 @@ function adjacentSeats(free: string[], count: number) {
   return [];
 }
 
+// Normalize only contact replies inside this offer. Preserve dots in email addresses
+// and formatted phone numbers, and leave ambiguous text to the shared validator.
+function giftContactTurn(turn: Turn): Turn {
+  if (turn.sender !== "customer") return turn;
+  const body = turn.body.replace(/\.\s+(?=(?:họ(?: và)? tên|tên người nhận|tên|name|số điện thoại|điện thoại|sđt|sdt|phone|so dien thoai|e-?mail|mail|gmail)\s*[:：])/giu, "\n");
+  if (/[:：?？]/u.test(body)) return {...turn, body};
+
+  const {fields: parsed} = inspectBookingContacts([{...turn, body}]);
+  const email = parsed.email?.valid ? parsed.email.value : undefined;
+  const phone = parsed.phone?.valid ? parsed.phone.value : undefined;
+  if (!email || !phone) return {...turn, body};
+  const remaining = body.replace(email, "\n").replace(phone, "\n")
+    .split(/[\n\r,;|]+/u).map(part => part.trim()).filter(Boolean);
+  if (remaining.length !== 1) return {...turn, body};
+  const name = remaining[0];
+  // In a free-form message, accept only a complete, standalone name, never a
+  // sentence, a seat selection or fragments around two competing recipients.
+  if (!/^(?:\p{Lu}[\p{L}\p{M}’'-]*)(?:[ \t]+\p{Lu}[\p{L}\p{M}’'-]*){1,7}$/u.test(name) ||
+      !validBookingContact("name", name)) return {...turn, body};
+  return {...turn, body: "Họ tên: " + name + "\nSĐT: " + phone + "\nEmail: " + email};
+}
+
 function isAssistant(m: Turn) {
   return m.sender === "ai" || (m.sender === "staff" && m.staff_name === "EXTRA AI");
 }
@@ -94,7 +116,7 @@ export async function planMinhVuongGift(body: string, history: readonly Turn[], 
   const requested = seatCodes(seatText);
   const shortCount = continuing ? s.match(/^(\d{1,2}|mot|hai|ba|bon|nam|sau|bay|tam|chin|muoi)(?: (?:a|nhe|em|thoi))*$/) : null;
   const count = wantedQuantity(s) ?? (shortCount ? wantedQuantity(shortCount[1] + " ve") : undefined);
-  const confirmedContact = inspectBookingContacts(session);
+  const confirmedContact = inspectBookingContacts(session.map(giftContactTurn));
   const isFollowOn = continuing && (yes.test(s) || confirmedContact.currentIsContact || /\b(?:ho ten|dien thoai|email|giu|chot|chon|dat|ghe|ve)\b/.test(s));
   const assisted = assistance.test(s) || requested.length > 0 || isFollowOn || (count !== undefined && /\b(?:lay|dat|mua|giu|can|muon|chon)\b/.test(s));
   const availability = /\b(?:con|het|trong)\b/.test(s);

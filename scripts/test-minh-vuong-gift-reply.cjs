@@ -98,3 +98,23 @@ test("inventory bounds, group limit, aisle, human and normal fare handoffs", asy
   assert.equal(await plan("Đổi sang vé thường", history), null);
   assert.equal(await plan("Đồng ý", [...history, {sender: "staff", staff_name: "Trang", body: "Em đang kiểm tra thông tin."}]), null);
 });
+
+test("gift contact replies accept labeled sentences and an unambiguous name/phone/email triplet", async () => {
+  const history = [customer(selected), ai((await plan(selected)).body)];
+  for (const text of [
+    "Họ tên: Nguyễn Minh An. Số điện thoại: 090.000.0000. Email: khach.thu@example.com",
+    "Nguyễn Minh An, 090.000.0000, khach.thu@example.com",
+    "Nguyễn Minh An 090.000.0000 khach.thu@example.com",
+    "khach.thu@example.com | Nguyễn Minh An | 090.000.0000",
+  ]) {
+    assert.deepEqual((await plan(text, history)).checkout, {
+      seats: ["G16","G17"], name:"Nguyễn Minh An",phone:"090.000.0000",email:"khach.thu@example.com",
+    }, text);
+  }
+  for (const text of [
+    "Nguyễn Minh An hoặc Nguyễn Văn Bình, 090.000.0000, khach.thu@example.com",
+    "Nguyễn Minh An, 0900000000, 0911111111, khach.thu@example.com",
+    "Nguyễn Minh An, 0900000000, khach.thu@example.com, khac@example.org",
+    "Em đang hỏi giá, 0900000000, khach.thu@example.com",
+  ]) assert.equal((await plan(text, history))?.checkout, undefined, text);
+});
