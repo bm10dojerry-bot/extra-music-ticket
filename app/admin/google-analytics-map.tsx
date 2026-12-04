@@ -13,6 +13,8 @@ import {REGIONAL_COUNTRY_SHAPES} from "./ga4-region-map-data";
 import {REGIONAL_LABELS} from "./ga4-region-labels";
 import {ARCHIPELAGO_REFERENCES} from "./ga4-vietnam-archipelagos";
 import {analyticsMapViewport,pointInMapViewport,projectMapPoint,type AnalyticsMapView} from "./ga4-map-viewport";
+import {LivePageTable,useLivePages} from "./live-page-report";
+import {liveMapPoint,regionKey,regionLabel,rowsForMap,summarizeLivePages} from "../../lib/live-pages";
 import styles from "./google-analytics-map.module.css";
 
 const formatNumber=new Intl.NumberFormat("vi-VN");
@@ -60,7 +62,12 @@ export default function GoogleAnalyticsMap(){
  const [selectedCountry,setSelectedCountry]=useState("");
  const [hoverCountry,setHoverCountry]=useState("");
  const [focusedCountry,setFocusedCountry]=useState("");
- const [mapView,setMapView]=useState<AnalyticsMapView>("vietnam");
+ const [mapView,setMapView]=useState<AnalyticsMapView>("world");
+ const [scope,setScope]=useState<"site"|"vietnam"|"world">("site");
+ const [history,setHistory]=useState(false);
+ const [liveRegion,setLiveRegion]=useState("");
+ const live=useLivePages();
+ const liveAreas=summarizeLivePages(rowsForMap(live.report?.rows||[],scope)).areas;
  const [mapSize,setMapSize]=useState({width:0,height:0});
  const panelRef=useRef<HTMLElement>(null);
  const canvasRef=useRef<HTMLDivElement>(null);
@@ -240,15 +247,16 @@ export default function GoogleAnalyticsMap(){
   :"Chưa có dữ liệu Google Analytics";
  const controlLabel=(data?.canManage?"Cài đặt bản đồ. ":"Thông tin bản đồ. ")+statusText;
  function openManagement(){setHoverCountry("");setFocusedCountry("");setSelectedCountry("");setManageOpen(true);}
- function changeMapView(view:AnalyticsMapView){setMapView(view);setHoverCountry("");setFocusedCountry("");setSelectedCountry("");}
+ function changeMapView(view:"site"|AnalyticsMapView){setScope(view);setLiveRegion("");if(view==="site")setHistory(false);setMapView(view==="site"?"world":view);setHoverCountry("");setFocusedCountry("");setSelectedCountry("");}
 
- return <section ref={panelRef} className={styles.mapSection} aria-labelledby={mapTitleId} aria-busy={loading}>
+ return <section ref={panelRef} className={styles.mapSection} aria-labelledby={mapTitleId} aria-busy={history?loading:!live.report&&!live.error}>
   <h2 id={mapTitleId} className={styles.srOnly}>Khách truy cập theo khu vực</h2>
-  <p id={mapDescriptionId} className={styles.srOnly}>Google Analytics 4. {mapView==="vietnam"?"Bản đồ khu vực lấy Việt Nam làm trung tâm, có nhãn quần đảo Hoàng Sa và quần đảo Trường Sa.":"Bản đồ toàn thế giới."} Tên địa danh và ký hiệu đảo là thông tin nền. Mỗi chấm sáng biểu thị một quốc gia có người dùng hoạt động trong 30 phút qua, không phải vị trí chính xác của từng người.</p>
-  <p className={styles.srOnly} role="status">{statusText}{report?.limited?" Một số khu vực vượt quá giới hạn báo cáo.":""}{unmappedCountries?" Có lượt truy cập chưa thể đặt lên bản đồ.":""}</p>
+  <p id={mapDescriptionId} className={styles.srOnly}>{history?"Google Analytics 4.":"Phiên trực tuyến trên iextra.net."} {mapView==="vietnam"?"Bản đồ khu vực lấy Việt Nam làm trung tâm, có nhãn quần đảo Hoàng Sa và quần đảo Trường Sa.":"Bản đồ toàn thế giới."} Tên địa danh và ký hiệu đảo là thông tin nền. {history?"Mỗi chấm là một quốc gia có người dùng hoạt động trong 30 phút qua.":"Chọn chấm xanh để xem các trang đang mở ở khu vực đó. Khu vực là vị trí gần đúng."}</p>
+  <p className={styles.srOnly} role="status">{history?statusText:""}{report?.limited?" Một số khu vực vượt quá giới hạn báo cáo.":""}{unmappedCountries?" Có lượt truy cập chưa thể đặt lên bản đồ.":""}</p>
   <div className={styles.viewToggle} role="group" aria-label="Phạm vi bản đồ">
-   <button type="button" className={mapView==="vietnam"?styles.viewActive:styles.viewButton} aria-pressed={mapView==="vietnam"} onClick={()=>changeMapView("vietnam")}>Việt Nam</button>
-   <button type="button" className={mapView==="world"?styles.viewActive:styles.viewButton} aria-pressed={mapView==="world"} onClick={()=>changeMapView("world")}>Thế giới</button>
+   <button type="button" className={scope==="site"?styles.viewActive:styles.viewButton} aria-pressed={scope==="site"} onClick={()=>changeMapView("site")}>Toàn website</button>
+   <button type="button" className={scope==="vietnam"?styles.viewActive:styles.viewButton} aria-pressed={scope==="vietnam"} onClick={()=>changeMapView("vietnam")}>Việt Nam</button>
+   <button type="button" className={scope==="world"?styles.viewActive:styles.viewButton} aria-pressed={scope==="world"} onClick={()=>changeMapView("world")}>Thế giới</button>
   </div>
   <div ref={canvasRef} className={styles.canvas} onClick={event=>{if(event.target===event.currentTarget){setSelectedCountry("");setHoverCountry("");}}}>
    <svg viewBox={[viewport.x,viewport.y,viewport.width,viewport.height].join(" ")} preserveAspectRatio="xMidYMid meet" role="group" aria-labelledby={mapTitleId} aria-describedby={mapDescriptionId} className={styles.map+(mapView==="vietnam"?" "+styles.vietnamView:"")} onClick={event=>{if(event.target===event.currentTarget){setSelectedCountry("");setHoverCountry("");}}}>
@@ -263,7 +271,7 @@ export default function GoogleAnalyticsMap(){
      {reference.islands.map(island=><g key={island.name} aria-hidden="true" transform={"translate("+island.x+" "+island.y+")"}><path className={styles.islandSymbol} transform={"scale("+(1/viewport.scale)+")"} d="M-1.4 .8 -.7 -.8 .7 -1.1 1.5 .25 .2 .95Z"/></g>)}
      {mapView==="vietnam"?<g aria-hidden="true" transform={"translate("+reference.x+" "+Math.max(...reference.islands.map(island=>island.y))+")"}><text className={styles.archipelagoLabel} transform={"scale("+(1/viewport.scale)+")"}><tspan x="0" y="16" textLength="41" lengthAdjust="spacingAndGlyphs">Quần đảo</tspan><tspan x="0" y="29" textLength={reference.id==="hoang-sa"?48:58} lengthAdjust="spacingAndGlyphs">{reference.name}</tspan></text></g>:null}
     </g>)}
-    {visiblePoints.map(point=>{
+    {history&&visiblePoints.map(point=>{
      const country=countryIndex.get(point.id)!;
      // Keep adjacent countries from intercepting one another's pointer targets.
      const hitRadius=Math.min(22,...visiblePoints.filter(other=>other.id!==point.id).map(other=>Math.hypot(other.x-point.x,other.y-point.y)*viewport.scale/2));
@@ -281,16 +289,32 @@ export default function GoogleAnalyticsMap(){
       </g>
      </g>;
     })}
+    {!history&&liveAreas.map(({region,sessions})=>{
+     if(!region||(scope==="vietnam"&&region.country!=="VN"))return null;
+     const point=liveMapPoint(region)||(!region.city&&!region.region?pointIndex.get(region.country):undefined);
+     if(!point||!pointInMapViewport(point,viewport))return null;
+     const key=regionKey(region),label=regionLabel(region)+" · "+sessions+" phiên";
+     const toggle=()=>setLiveRegion(current=>current===key?"":key);
+     return <g key={key} className={styles.marker} role="button" tabIndex={0} aria-label={label}
+      aria-pressed={liveRegion===key} onClick={toggle} onKeyDown={e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();toggle();}}}
+      transform={"translate("+point.x+" "+point.y+") scale("+(1/viewport.scale)+")"}>
+      <title>{label}</title><circle className={styles.hitArea} r="12"/><circle className={styles.glow} r="10"/>
+      <circle className={styles.dot} r={liveRegion===key?5:3.5}/><circle className={styles.focusRing} r="8"/>
+     </g>;
+    })}
    </svg>
-   {highlighted&&highlightedPoint&&mapSize.width>0?<div id={tooltipId} role="tooltip" className={`${styles.tooltip} ${tooltipBelow?styles.tooltipBelow:""}`} style={{left:Math.max(108,Math.min(mapSize.width-108,pointX)),top:pointY+(tooltipBelow?17:-17)}}><strong>{countryLabel(highlighted)}</strong><span>{formatNumber.format(highlighted.activeUsers)} người dùng · 30 phút qua</span><small>Tổng hợp theo quốc gia{reportError&&report?" · Dữ liệu lúc "+updatedTime(report.updatedAt):""}</small></div>:null}
+   {history&&highlighted&&highlightedPoint&&mapSize.width>0?<div id={tooltipId} role="tooltip" className={`${styles.tooltip} ${tooltipBelow?styles.tooltipBelow:""}`} style={{left:Math.max(108,Math.min(mapSize.width-108,pointX)),top:pointY+(tooltipBelow?17:-17)}}><strong>{countryLabel(highlighted)}</strong><span>{formatNumber.format(highlighted.activeUsers)} người dùng · 30 phút qua</span><small>Tổng hợp theo quốc gia{reportError&&report?" · Dữ liệu lúc "+updatedTime(report.updatedAt):""}</small></div>:null}
   </div>
   <button type="button" className={`${styles.mapControl} ${needsAttention?styles.controlAttention:""}`} title={controlLabel} aria-label={controlLabel} aria-haspopup="dialog" aria-expanded={manageOpen} aria-controls={settingsId} onClick={openManagement}>
    {data?.canManage?<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m9.5 3-.7 2.1-1.4.8-2.2-.4-2.5 4.3 1.5 1.7v1.6l-1.5 1.7 2.5 4.3 2.2-.4 1.4.8.7 2.1h5l.7-2.1 1.4-.8 2.2.4 2.5-4.3-1.5-1.7v-1.6l1.5-1.7-2.5-4.3-2.2.4-1.4-.8-.7-2.1h-5Z"/><circle cx="12" cy="12" r="3"/></svg>:<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 10.5v6M12 7v.5"/></svg>}
   </button>
 
+  {!history&&<LivePageTable report={live.report} error={live.error} selection={liveRegion} onSelect={setLiveRegion} scope={scope}/>}
+  {history&&<p className={styles.statusDetail}>{statusText} <button type="button" className={styles.textButton} onClick={()=>changeMapView("site")}>Xem trực tuyến</button></p>}
   <dialog ref={dialogRef} id={settingsId} className={styles.settings} aria-labelledby={settingsHeadingId} onCancel={event=>{event.preventDefault();closeManagement();}} onClose={()=>{setManageOpen(false);setConfirmDisconnect(false);}} onClick={event=>{if(event.target===event.currentTarget){const bounds=event.currentTarget.getBoundingClientRect();if(event.clientX<bounds.left||event.clientX>bounds.right||event.clientY<bounds.top||event.clientY>bounds.bottom)closeManagement();}}}>
    <div className={styles.settingsHeading}><div><h3 id={settingsHeadingId}>Google Analytics 4</h3><p>Người dùng hoạt động trong 30 phút qua</p></div><button type="button" className={styles.closeButton} aria-label="Đóng cài đặt bản đồ" onClick={closeManagement} autoFocus>×</button></div>
    <p className={styles.statusDetail}>{statusText}</p>
+   {report&&<button type="button" className={styles.textButton} onClick={()=>{closeManagement();changeMapView("world");setHistory(true);}}>Xem bản đồ Google Analytics · 30 phút</button>}
    {callbackNotice?<div className={callbackError?styles.warning:styles.notice} role="status"><span>{callbackNotice}</span><button type="button" className={styles.dismiss} aria-label="Ẩn thông báo kết nối" onClick={()=>setCallbackCode("")}>×</button></div>:null}
    {actionNotice?<p className={styles.notice} role="status">{actionNotice}</p>:null}
    {reportError?<p className={styles.error} role="alert">{reportError}{report?" Các chấm đang hiển thị dữ liệu của lần cập nhật trước.":""}</p>:null}

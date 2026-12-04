@@ -3,6 +3,7 @@ import {notFound} from "next/navigation";
 import {loadShows} from "../../../lib/show-data";
 import {venues} from "../../../lib/venues";
 import {formatShowDate} from "../../../lib/shows";
+import {EndedShowPresence} from "../../live-presence";
 import ShowLanding from "./show-landing";
 type Props={params:Promise<{id:string}>};
 export async function generateMetadata({params}:Props):Promise<Metadata>{
@@ -22,6 +23,7 @@ export default async function Page({params}:Props){
  if(show.status==="ended"){
   const venue=venues.find(v=>v.id===show.venue);
   return <main className="extra-show-page">
+   <EndedShowPresence showId={id}/>
    <header className="extra-show-header"><a className="extra-show-brand" href="/">+1 <b>EXTRA</b> MUSIC SHOW</a></header>
    <section className="extra-show-intro" aria-labelledby="ended-show-title">
     <div>

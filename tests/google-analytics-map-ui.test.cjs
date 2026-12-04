@@ -44,7 +44,7 @@ test("GA4 map focuses Vietnam while preserving aggregate data and viewport inter
  const originals=new Map(names.map(name=>[name,Object.getOwnPropertyDescriptor(global,name)]));
  const define=(name,value)=>Object.defineProperty(global,name,{configurable:true,writable:true,value});
  const cache=new Map(),timers=new Map(),resizeObservers=new Set(),windowListeners=new Map(),documentListeners=new Map();
- const requests=[],unexpected=[];
+ const requests=[],unexpected=[];let liveRows=[];
  let tree=null,timerId=0,canvasSize={width:1200,height:450},response=ready(countryRows);
  function loadSource(filename) {
   filename=path.resolve(filename);
@@ -76,7 +76,9 @@ test("GA4 map focuses Vietnam while preserving aggregate data and viewport inter
   disconnect(){resizeObservers.delete(this);}
  });
  define("fetch",async(input,init={})=>{
-  const method=init.method||"GET";requests.push({url:input,method,init});
+  const method=init.method||"GET";
+  if(input==="/api/admin/live-pages")return Response.json({checkedAt:new Date().toISOString(),rows:liveRows});
+  requests.push({url:input,method,init});
   if(input!=="/api/admin/google-analytics"||method!=="GET"){unexpected.push({url:input,method});throw Error("Unexpected request in synthetic map test");}
   return Response.json(structuredClone(response));
  });
@@ -97,13 +99,21 @@ test("GA4 map focuses Vietnam while preserving aggregate data and viewport inter
   ];
   const anchors=new Map(COUNTRY_POINTS.map(point=>[point.id,point]));
   const update=async work=>{await act(async()=>{await work?.();});};
-  async function mount(size={width:1200,height:450},data=ready(countryRows)){
+  async function mount(size={width:1200,height:450},data=ready(countryRows),useHistory=true){
    assert.equal(tree,null);canvasSize=size;response=data;
    await update(()=>{tree=renderer.create(React.createElement(GoogleAnalyticsMap),{createNodeMock:element=>{
     if(element.type==="div"&&String(element.props.className||"").split(" ").includes("canvas"))return {get clientWidth(){return canvasSize.width;},get clientHeight(){return canvasSize.height;}};
     if(element.type==="dialog")return {open:false,showModal(){this.open=true;},close(){this.open=false;}};
     return {};
    }});});
+   // Exercise the existing 30-minute Analytics view through its public controls.
+   assert.equal(button("Toàn website").props["aria-pressed"],true);
+   if(!useHistory)return;
+   if(data.report){
+    await click(tree.root.findAllByType("button").find(b=>b.props["aria-haspopup"]==="dialog"));
+    await click(button("Xem bản đồ Google Analytics · 30 phút"));
+   }
+   await click(button("Việt Nam"));
   }
   async function unmount(){if(tree){await update(()=>tree.unmount());tree=null;}assert.equal(resizeObservers.size,0);assert.equal(timers.size,0);}
   const map=()=>tree.root.findAllByType("svg").find(node=>node.props.role==="group");
@@ -192,7 +202,27 @@ test("GA4 map focuses Vietnam while preserving aggregate data and viewport inter
    }
   }
 
-  await t.test("desktop and mobile start zoomed on Vietnam and expose only on-screen country anchors",async()=>{
+  await t.test("site menu includes unknown locations and clicking a live point narrows only the page table",async()=>{
+   liveRows=[
+    {page:"/minh-vuong-giai-dieu.html",label:"Vé 99k",stage:"selecting",sessions:2,region:{country:"VN",city:"Hà Nội",region:"HN",latitude:21,longitude:105.8}},
+    {page:"/ve",label:"Vé điện tử",stage:"viewing",sessions:1,region:null},
+   ];
+   await mount({width:351,height:320},ready([]),false);
+   assert.equal(content(tree.root.findByType("caption")),"Trang khách đang mở · 3 phiên");
+   assert.equal(markers().length,1);
+   await click(markers()[0]);
+   assert.equal(content(tree.root.findByType("caption")),"Trang khách đang mở · 2 phiên");
+   assert.ok(tree.root.findAllByType("h3").some(h=>content(h)==="Toàn website · 3 phiên"));
+   await click(button("Thế giới"));
+   assert.match(markers()[0].props["aria-label"],/Việt Nam/);
+   await click(button("Việt Nam"));
+   assert.equal(content(tree.root.findByType("caption")),"Trang khách đang mở · 2 phiên");
+   await click(button("Toàn website"));
+   assert.equal(content(tree.root.findByType("caption")),"Trang khách đang mở · 3 phiên");
+   await unmount();liveRows=[];
+  });
+
+  await t.test("desktop and mobile focus on Vietnam after choosing the Vietnam menu and expose only on-screen country anchors",async()=>{
    for(const size of [{width:1200,height:450},{width:351,height:320}]){
     await mount(size);
     assert.equal(button("Việt Nam").props["aria-pressed"],true);assert.equal(button("Thế giới").props["aria-pressed"],false);
