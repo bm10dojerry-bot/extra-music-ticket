@@ -2,7 +2,7 @@ import "server-only";
 import {listAiSalesShows} from "./ai-sales-checkout";
 import {priceLines,salesPreferences} from "./ai-sales-consultation";
 import {norm,sensitiveQuestion,explicitStop} from "./ai-sales-timeout-policy";
-import {adPriceQuestion,knownShowFaq,upcomingShowChoices} from "./ad-chat-faq";
+import {adPriceQuestion,knownShowFaq,upcomingShowChoices,venueQuestion,venueChoices,venueMapUrl} from "./ad-chat-faq";
 import {bellAdsPageId} from "./messenger-extra-ad-shows";
 import {bellAdAnswer,bellAdQuestions} from "./khac-viet-itinerary";
 import {customerRequestsHuman, type MessengerSaleMemory} from "./messenger-sale-memory";
@@ -15,7 +15,7 @@ type Recognition={showId?:string|null;since?:string;caption?:string;reply?:strin
 export function simplePriceQuestion(body:string){
  return adPriceQuestion(body)||/^(?:(?:da |em oi |cho (?:minh|anh|chi|em) (?:hoi|xin) |xin |cho xin )*)(?:gia(?: ve)?(?: (?:show|dem nhac|chuong trinh))?(?: (?:nay|do))?(?: (?:la )?bao nhieu(?: tien)?| the nao)?|ve(?: gia)? bao nhieu(?: tien)?)(?: (?:a|em|voi|nhe|nhi))*$/.test(norm(body));
 }
-export async function recognizeInquiry(messages:readonly Message[],page:string,psid:string):Promise<Recognition>{
+export async function recognizeInquiry(messages:readonly Message[],page:string,psid:string,verifiedContext?:string|null):Promise<Recognition>{
  const customer=messages.filter(m=>m.sender==="customer"),latest=customer.at(-1);
  if(!latest?.created_at)return {};
  const stamp=Date.parse(latest.created_at),isImage=latest.body.startsWith(marker);
@@ -25,7 +25,7 @@ export async function recognizeInquiry(messages:readonly Message[],page:string,p
  const signal=await recentShowSignal(page,psid,latest.created_at).catch(()=>null);
  const result:Recognition=signal?{showId:signal.show_id,since:signal.occurred_at}:{};
  const onBell=page===bellAdsPageId;
- if(!signal && !image && !bellAdQuestions(latest.body))return result;
+ if(!signal && !image && !bellAdQuestions(latest.body) && !venueQuestion(latest.body))return result;
  let question=isImage?latest.body.slice(marker.length).trim():latest.body;
  // Messenger can deliver one composed message as a text event followed by the attachment.
  if(isImage && !question && previous?.sender==="customer" && simplePriceQuestion(previous.body)){
@@ -52,8 +52,16 @@ export async function recognizeInquiry(messages:readonly Message[],page:string,p
  if(textMatch.ambiguous){result.showId=null;delete result.reply;return result;}
  const scoped=messages.filter(m=>!result.since || Date.parse(m.created_at??"")>=Date.parse(result.since)-1000);
  // Read the customer's own caption separately from any text extracted from an image.
- const memory:MessengerSaleMemory=salesPreferences(scoped.map(m=>m.id===latest.id?{...m,body:question}:m),shows,result.showId);
- const show=shows.find(s=>s.id===(textMatch.id||(!memory.showSelectionUnresolved&&memory.showId)));
+ // Existing verified order/quote or comment attribution is only a fallback if no newer signed ad exists.
+ const fallback=signal||image?result.showId:(result.showId??verifiedContext);
+ const memory:MessengerSaleMemory=salesPreferences(scoped.map(m=>m.id===latest.id?{...m,body:question}:m),shows,fallback);
+ let show=shows.find(s=>s.id===(textMatch.id||(!memory.showSelectionUnresolved&&memory.showId)));
+ // The venue Page may receive the generic location CTA without referral metadata.
+ // Resolve only if its current catalog has exactly one show and no conflicting signal.
+ if(!show && onBell && !signal && !image && venueQuestion(question) && !memory.showSelectionUnresolved){
+  const only=shows.filter(s=>s.venueId==="the-bell");
+  if(only.length===1)show=only[0];
+ }
  if((onBell||show?.id==="khac-viet-2612") && !image && !result.reply && !memory.humanRequested && !sensitiveQuestion(question) && !explicitStop(question)){
   // Customers often tap several CTA buttons before the one-minute sale delay ends.
   const lastStaff=messages.findLastIndex(m=>m.sender==="staff");
@@ -70,10 +78,15 @@ export async function recognizeInquiry(messages:readonly Message[],page:string,p
     result.reply=bellAdAnswer(selected,topics.topics,messages,topics.topics.has("price")?priceLines(selected,question):"");
     if(result.reply){
      result.showId=selected.id;
-     if(topics.topics.has("venue")) result.venuePhoto="https://iextra.net/the-bell/dia-diem.jpg";
+     if(topics.topics.has("venue")){result.venuePhoto="https://iextra.net/the-bell/dia-diem.jpg";if(selected.venueAddress)result.reply+="\nBản đồ: "+venueMapUrl(selected); }
     }
    }
   }
+ }
+ // A multi-show ad is not a missing answer: give the actual venues without selecting an artist.
+ // A narrow FAQ never touches checkout, discounts, or sensitive/human-requested messages.
+ if(!show && !image && !result.reply && venueQuestion(question) && !memory.humanRequested && !sensitiveQuestion(question) && !explicitStop(question) && !customerRequestsHuman(question)){
+  result.reply=venueChoices(onBell?shows.filter(s=>s.venueId==="the-bell"):shows,question);
  }
  if(signal && !show && !result.reply && simplePriceQuestion(question)&&!memory.humanRequested&&!sensitiveQuestion(question)){
   result.reply=upcomingShowChoices(onBell?shows.filter(s=>s.venueId==="the-bell"):shows);

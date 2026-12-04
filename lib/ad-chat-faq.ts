@@ -15,12 +15,35 @@ export function adPriceQuestion(body:string){
  if(/^(?:(?:bao gia|bang gia)(?: (?:ve|show|cac hang))?|(?:1|mot) (?:chiec )?ve (?:gia )?(?:bn|bnh|bao nhieu)(?: tien)?|(?:ve|gia ve|ve nay|gia ve nay) (?:het |la |gia )?(?:may tien|nhieu tien|bao nhieu|bn|bnh)(?: tien)?|(?:gia|gia ve) (?:tung hang|cac hang)|ve co nhung muc gia nao)$/.test(s))return true;
  return /^(?:(?:da |em oi |cho (?:minh|anh|chi|em) (?:hoi|xin) |xin |cho xin )*)(?:gia(?: ve)?(?: (?:show|dem nhac|chuong trinh))?(?: (?:nay|do))?(?: (?:la )?(?:bao nhieu(?: tien)?|bn|bnh|the nao|ntn))?|ve(?: gia)? (?:bao nhieu(?: tien)?|bn|bnh)|bao nhieu(?: tien)? (?:mot|1) ve|gia ve xem show cua nghe s[iy])(?: (?:mot nguoi|1 nguoi|vay|a|em|voi|nhe|nhi|ban))*$/.test(s);
 }
+// Match only venue FAQs, not distance, ticket counter, cancellation or checkout questions.
+export function venueQuestion(body:string){
+ const s=plainQuestion(body);
+ return /^(?:o dau|dia diem(?: to chuc)?(?: o dau| la dau)?|dia chi(?: cu the| to chuc)?|to chuc o dau|(?:show|dem nhac|san khau|chuong trinh)(?: nay)? (?:to chuc |dien ra )?o dau|dien o dau|dien tai dau|dia diem to chuc (?:cac |nhung )?(?:buoi dien nhac|buoi bieu dien|dem nhac|show)(?: (?:tai|o) (?:sa pa|sapa|lao cai))? (?:la dau|o dau|tai dau))$/.test(s);
+}
+export function venueMapUrl(show:Pick<AiSalesShow,"venueName"|"venueAddress">){
+ return "https://www.google.com/maps/search/?api=1&query="+encodeURIComponent(show.venueName+", "+show.venueAddress);
+}
+function dateLabel(show:AiSalesShow){return show.date.slice(8,10)+"/"+show.date.slice(5,7)+"/"+show.date.slice(0,4);}
+function isSaPa(show:AiSalesShow){return /\b(?:sa pa|sapa)\b/.test(norm(show.venueName+" "+show.venueAddress));}
+export function venueChoices(shows:readonly AiSalesShow[],body:string){
+ const saPa=/\b(?:sa pa|sapa)\b/.test(norm(body));
+ const list=shows.filter(s=>s.venueName&&s.venueAddress&&(!saPa||isSaPa(s))).slice().sort((a,b)=>a.date.localeCompare(b.date));
+ if(!list.length)return "Em chưa xác minh được địa điểm đang mở bán trong khu vực mình hỏi. Mình cho em biết ngày diễn hoặc tên chương trình để nhân viên kiểm tra nhé.";
+ const groups=new Map<string,AiSalesShow[]>();
+ for(const show of list){const key=show.venueId;const group=groups.get(key)??[];group.push(show);groups.set(key,group);}
+ const lines=Array.from(groups.values()).slice(0,8).flatMap(group=>[
+  group[0].venueName+" – "+group[0].venueAddress,
+  ...group.map(s=>dateLabel(s)+" – "+s.artist),
+  "Bản đồ: "+venueMapUrl(group[0])
+ ]);
+ return ["Dạ, các đêm nhạc"+(saPa?" tại Sa Pa":" đang mở bán")+" được tổ chức tại các địa điểm sau ạ:",...lines,"Mình muốn xem đêm nào để em tư vấn thêm giờ diễn và giá vé ạ?"].join("\n");
+}
 function simpleTopics(body:string){
  const s=plainQuestion(body);
  const price=adPriceQuestion(body)||(askedTiers(body).length>0 &&
   /^(?:(?:gia|gia ve) (?:hang(?: ve)?|khu(?: vuc)?|zone|loai ve) [a-d]|(?:ve )?(?:hang(?: ve)?|khu(?: vuc)?|zone|loai ve) [a-d] (?:gia )?(?:bao nhieu(?: tien)?|bn|bnh|may tien))$/.test(s));
  const time=/^(?:(?:show |dem nhac |chuong trinh )?(?:dien|bat dau) (?:luc |tu )?may gio|may gio(?: dien| bat dau)?|gio dien|thoi gian dien(?: ra(?: tu may gio| su kien)?)?|dien (?:hom|ngay) nao|khi nao dien|ngay gio dien|lich dien|dien luc may gio)$/.test(s);
- const venue=/^(?:o dau|dia diem(?: to chuc)?(?: o dau)?|dia chi(?: cu the| to chuc)?|to chuc o dau|(?:show|dem nhac|san khau|chuong trinh) (?:to chuc |dien ra )?o dau|dien o dau|dien tai dau)$/.test(s);
+ const venue=venueQuestion(body);
  const artist=/^(?:(?:show|dem nhac|chuong trinh)(?: nay)? (?:cua (?:ca si )?ai|co (?:ca si |nghe si )?nao)|ai (?:hat|bieu dien)|(?:ca si|nghe si) nao(?: (?:hat|bieu dien))?)$/.test(s);
  return {price,time,venue,artist};
 }
@@ -32,7 +55,7 @@ export function knownShowFaq(show:AiSalesShow,body:string,history:readonly Turn[
  const exact=bellAdQuestions(body);
  if(show.id==="khac-viet-2612"&&exact&&[...exact.topics].every(topic=>["price","schedule","venue","travel","meal","soundcheck"].includes(topic))){
   const answer=bellAdAnswer(show,exact.topics,history,exact.topics.has("price")?priceLines(show,body):"",now);
-  if(answer)return answer;
+  if(answer)return answer+(exact.topics.has("venue")&&show.venueAddress?"\nBản đồ: "+venueMapUrl(show):"");
  }
  const date=show.date.slice(8,10)+"/"+show.date.slice(5,7)+"/"+show.date.slice(0,4);
  const name=show.artist+" ngày "+date;
@@ -47,7 +70,7 @@ export function knownShowFaq(show:AiSalesShow,body:string,history:readonly Turn[
  if(topics.some(t=>t.artist)&&topics.every(t=>!t.price&&!t.time&&!t.venue))lines.push("Dạ, đây là đêm nhạc "+name+" tại "+show.venueName+".");
  if(topics.some(t=>t.price))lines.push("Dạ, giá vé đêm "+name+" tính theo từng người:",priceLines(show,body));
  if(topics.some(t=>t.time))lines.push("Đêm nhạc "+name+" bắt đầu lúc "+show.time.slice(0,5)+".");
- if(topics.some(t=>t.venue)&&show.venueName&&show.venueAddress)lines.push("Đêm nhạc "+name+" tổ chức tại "+show.venueName+" – "+show.venueAddress+".");
+ if(topics.some(t=>t.venue)&&show.venueName&&show.venueAddress)lines.push("Đêm nhạc "+name+" tổ chức tại "+show.venueName+" – "+show.venueAddress+".\nBản đồ: "+venueMapUrl(show));
  return lines.length?lines.join("\n"):null;
 }
 export function upcomingShowChoices(shows:readonly AiSalesShow[]){

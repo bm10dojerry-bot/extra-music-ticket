@@ -42,7 +42,8 @@ change('const quickReply=(!familyTopic','const quickReply=(!pageWanted&&!familyT
 change('import {readMessengerImage} from "./ai-sales-inbound-image";','import {readMessengerImage} from "./ai-sales-inbound-image";\nimport {recognizeInquiry} from "./messenger-recognize-inquiry";');
 change('const [history,stateRows,latestQuote,commentContext]', 'const [history,stateRows,latestQuote,baseComment]');
 change('  const style:{customer:string;', `  await guard(job);
-  const recognition=await recognizeInquiry(messages,chat.messenger_page_id,chat.messenger_psid).catch(()=>({} as Awaited<ReturnType<typeof recognizeInquiry>>));
+  const venueContextOrder=state?.current_order_code?await getAiOrderStatus(chat.id,state.current_order_code).catch(()=>null):null;
+  const recognition=await recognizeInquiry(messages,chat.messenger_page_id,chat.messenger_psid,(venueContextOrder?.status==="paid"?venueContextOrder.showId:null)||baseComment?.showId||venueContextOrder?.showId||latestQuote?.showId).catch(()=>({} as Awaited<ReturnType<typeof recognizeInquiry>>));
   const commentContext=recognition.showId===undefined?baseComment:recognition.showId?{comment:"",post:"",firstReply:"",showId:recognition.showId}:null;
   if(recognition.caption)latest.body=recognition.caption;
   const style:{customer:string;`);
