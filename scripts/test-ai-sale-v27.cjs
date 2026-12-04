@@ -47,8 +47,8 @@ function conversation(page, allocations = {}) {
   const record=ref=>load("./messenger-show-signals").recordSignedBatch(page,[{
     recipient:{id:page},sender:{id:psid},timestamp:now,referral:{source:"ADS",...ref},
   }]);
-  const ask=(body,who=psid)=>load("./messenger-recognize-inquiry").recognizeInquiry(
-    [{id:1,sender:"customer",body,created_at:new Date(now).toISOString()}],page,who);
+  const ask=(body,who=psid,known)=>load("./messenger-recognize-inquiry").recognizeInquiry(
+    [{id:1,sender:"customer",body,created_at:new Date(now).toISOString()}],page,who,known);
   return {record,ask,signals,shows,load};
 }
 
@@ -127,4 +127,16 @@ test("venue FAQ without attribution lists options rather than guessing",async()=
  assert.equal(a.showId,undefined);
  assert.match(a.reply,/CCC Sa Pa[\s\S]*The Bell Coffee/);
  for(const q of ["Địa điểm ở đâu và hoàn tiền thế nào?","Mua vé tại quầy ở đâu?","Cho gặp nhân viên"]) assert.equal((await h.ask(q)).reply,undefined);
+});
+
+test("existing verified context is kept for a venue inquiry without a new ad",async()=>{
+ const h=conversation("1223940670813189");
+ const a=await h.ask("Địa điểm tổ chức ở đâu?",undefined,"khac-viet-2612");
+ assert.equal(a.showId,"khac-viet-2612");
+ assert.match(a.reply,/Khắc Việt[\s\S]*The Bell Coffee/);
+ assert.doesNotMatch(a.reply,/CCC Sa Pa/);
+ await h.record({ad_id:"120250822621750420"});
+ const b=await h.ask("Địa điểm tổ chức các buổi diễn nhạc tại Sa Pa là đâu?",undefined,"khac-viet-2612");
+ assert.equal(b.showId,null);
+ assert.match(b.reply,/CCC Sa Pa[\s\S]*The Bell Coffee/);
 });

@@ -15,7 +15,7 @@ type Recognition={showId?:string|null;since?:string;caption?:string;reply?:strin
 export function simplePriceQuestion(body:string){
  return adPriceQuestion(body)||/^(?:(?:da |em oi |cho (?:minh|anh|chi|em) (?:hoi|xin) |xin |cho xin )*)(?:gia(?: ve)?(?: (?:show|dem nhac|chuong trinh))?(?: (?:nay|do))?(?: (?:la )?bao nhieu(?: tien)?| the nao)?|ve(?: gia)? bao nhieu(?: tien)?)(?: (?:a|em|voi|nhe|nhi))*$/.test(norm(body));
 }
-export async function recognizeInquiry(messages:readonly Message[],page:string,psid:string):Promise<Recognition>{
+export async function recognizeInquiry(messages:readonly Message[],page:string,psid:string,verifiedContext?:string|null):Promise<Recognition>{
  const customer=messages.filter(m=>m.sender==="customer"),latest=customer.at(-1);
  if(!latest?.created_at)return {};
  const stamp=Date.parse(latest.created_at),isImage=latest.body.startsWith(marker);
@@ -52,7 +52,9 @@ export async function recognizeInquiry(messages:readonly Message[],page:string,p
  if(textMatch.ambiguous){result.showId=null;delete result.reply;return result;}
  const scoped=messages.filter(m=>!result.since || Date.parse(m.created_at??"")>=Date.parse(result.since)-1000);
  // Read the customer's own caption separately from any text extracted from an image.
- const memory:MessengerSaleMemory=salesPreferences(scoped.map(m=>m.id===latest.id?{...m,body:question}:m),shows,result.showId);
+ // Existing verified order/quote or comment attribution is only a fallback if no newer signed ad exists.
+ const fallback=signal||image?result.showId:(result.showId??verifiedContext);
+ const memory:MessengerSaleMemory=salesPreferences(scoped.map(m=>m.id===latest.id?{...m,body:question}:m),shows,fallback);
  let show=shows.find(s=>s.id===(textMatch.id||(!memory.showSelectionUnresolved&&memory.showId)));
  // The venue Page may receive the generic location CTA without referral metadata.
  // Resolve only if its current catalog has exactly one show and no conflicting signal.
