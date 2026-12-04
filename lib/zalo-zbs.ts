@@ -5,8 +5,8 @@ import {ticketLinkToken,ticketLinkUrl} from "./ticket-link";
 type TokenRow={access_token:string;refresh_token:string;expires_at:string};
 type Delivery={status:string;attempts:number};
 const clean=(s:string)=>s.replace(/[\r\n]/g," ").slice(0,160);
-export async function zaloConfigured(){
- const configured=Boolean(process.env.ZALO_APP_SECRET&&process.env.ZALO_ZBS_TEMPLATE_ID&&process.env.ZALO_ZBS_TEMPLATE_FIELDS);
+export async function zaloConfigured(templateId = process.env.ZALO_ZBS_TEMPLATE_ID){
+ const configured=Boolean(process.env.ZALO_APP_SECRET && templateId && templateMapping());
  if(!configured)return false;
  if(process.env.ZALO_OA_REFRESH_TOKEN||process.env.ZALO_OA_ACCESS_TOKEN)return true;
  try{const rows=await staffDb("extra_zalo_oauth_tokens?singleton=eq.true&select=refresh_token&limit=1") as {refresh_token:string}[];return Boolean(rows[0]?.refresh_token)}catch{return false}
@@ -32,8 +32,8 @@ async function token(){
  await staffDb("extra_zalo_oauth_tokens?on_conflict=singleton",{method:"POST",headers:{Prefer:"resolution=merge-duplicates,return=minimal"},body:JSON.stringify({singleton:true,access_token:result.access_token,refresh_token:result.refresh_token,expires_at:expiresAt,refresh_lease_until:null,updated_at:new Date().toISOString()})});
  return result.access_token;
 }
-export async function sendZaloTicket(code:string):Promise<"accepted"|"skipped"|"failed">{
- if(!await zaloConfigured())return "skipped";
+export async function sendZaloTicket(code:string, templateId = process.env.ZALO_ZBS_TEMPLATE_ID):Promise<"accepted"|"skipped"|"failed">{
+ if(!await zaloConfigured(templateId))return "skipped";
  const mapping=templateMapping();if(!mapping)return "skipped";
  const order=await paidOrder(code);if(!order||order.status!=="paid")return "skipped";
  const phone=phoneVN(order.buyer_phone||"");if(!phone)return "skipped";
@@ -45,7 +45,7 @@ export async function sendZaloTicket(code:string):Promise<"accepted"|"skipped"|"
   const show=(await loadShows()).find(s=>s.id===order.show_id);
   const values:Record<string,string>={name:clean(order.buyer_name),phone,code,seat:order.seats.join(", "),artist:clean(show?.artist||""),show:clean(show?.title||""),date:show?.date||"",venue:show?.venue||"",url:ticketLinkUrl(code,order.access_token),ticket:ticketLinkToken(code,order.access_token),vip:order.is_vip_invitation?"Vé mời VIP":"Vé điện tử",amount:order.is_vip_invitation?"Miễn phí":new Intl.NumberFormat("vi-VN").format(order.amount_vnd)+"đ"};
   const template_data=Object.fromEntries(Object.entries(mapping).map(([key,field])=>[key,values[field]||""]));
-  const response=await fetch("https://business.openapi.zalo.me/message/template",{method:"POST",headers:{"Content-Type":"application/json","access_token":await token()},body:JSON.stringify({phone,template_id:process.env.ZALO_ZBS_TEMPLATE_ID,template_data,tracking_id:code}),signal:AbortSignal.timeout(12000),cache:"no-store"});
+  const response=await fetch("https://business.openapi.zalo.me/message/template",{method:"POST",headers:{"Content-Type":"application/json","access_token":await token()},body:JSON.stringify({phone,template_id:templateId,template_data,tracking_id:code}),signal:AbortSignal.timeout(12000),cache:"no-store"});
   const result=await response.json() as {error?:number;message?:string;data?:{msg_id?:string}};
   if(!response.ok||result.error!==0)throw Error("Zalo rejected request "+String(result.error??response.status));
   await staffDb("extra_zalo_delivery?order_code=eq."+encodeURIComponent(code),{method:"PATCH",body:JSON.stringify({status:"accepted",provider_message_id:result.data?.msg_id||null,accepted_at:new Date().toISOString(),last_error:null,updated_at:new Date().toISOString()})});
