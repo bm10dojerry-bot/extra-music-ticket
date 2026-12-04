@@ -98,3 +98,33 @@ test("compound FAQs answer every recognized part and keep unrelated requests wit
   h.shows[1].prices.A=479000;
   assert.match((await h.ask("Giá vé")).reply,/479[.,]000/);
 });
+
+test("schedule ad location CTA answers the actual Sa Pa venues without selecting a show",async()=>{
+ const h=conversation("1223940670813189");
+ h.shows.push({...h.shows[0],id:"ho-quang-hieu-2412",artist:"Hồ Quang Hiếu",date:"2026-12-24",venueId:"laocai",venueName:"Sân khấu Lào Cai",venueAddress:"Cam Đường, Lào Cai"});
+ await h.record({ad_id:"120250822621750420",ads_context_data:{post_id:"122136675939473141"}});
+ const a=await h.ask("Địa điểm tổ chức các buổi diễn nhạc tại Sa Pa là đâu?");
+ assert.equal(a.showId,null);
+ assert.match(a.reply,/CCC Sa Pa/);
+ assert.match(a.reply,/The Bell Coffee/);
+ assert.match(a.reply,/Minh Vương/);
+ assert.match(a.reply,/Trịnh Đình Quang/);
+ assert.match(a.reply,/Khắc Việt/);
+ assert.match(a.reply,/google\.com\/maps/);
+ assert.doesNotMatch(a.reply,/Hồ Quang Hiếu|ca sĩ nào hoặc ngày diễn nào/);
+});
+test("a verified single-show ad answers its own venue and map",async()=>{
+ const h=conversation("1223940670813189");
+ await h.record({ad_id:"120251047171150691"});
+ const a=await h.ask("Địa điểm tổ chức ở đâu?");
+ assert.equal(a.showId,"minh-vuong-0512");
+ assert.match(a.reply,/Minh Vương[\s\S]*CCC Sa Pa[\s\S]*google\.com\/maps/);
+ assert.doesNotMatch(a.reply,/The Bell Coffee/);
+});
+test("venue FAQ without attribution lists options rather than guessing",async()=>{
+ const h=conversation("1223940670813189");
+ const a=await h.ask("Địa điểm tổ chức ở đâu?");
+ assert.equal(a.showId,undefined);
+ assert.match(a.reply,/CCC Sa Pa[\s\S]*The Bell Coffee/);
+ for(const q of ["Địa điểm ở đâu và hoàn tiền thế nào?","Mua vé tại quầy ở đâu?","Cho gặp nhân viên"]) assert.equal((await h.ask(q)).reply,undefined);
+});
