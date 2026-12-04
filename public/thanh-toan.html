@@ -46,6 +46,11 @@ async function refresh(){
     el("code").textContent=data.code;
     el("amount").textContent=new Intl.NumberFormat("vi-VN",{style:"currency",currency:"VND"}).format(data.amount);
     el("summary").hidden=false;
+    const stage=data.status==="pending"?"payment":"viewing";
+    if(document.documentElement.dataset.presenceStage!==stage){
+      document.documentElement.dataset.presenceStage=stage;
+      window.dispatchEvent(new Event("extra:visitor-stage"));
+    }
     if(data.status!=="pending"){
       hideTransfer();stopped=true;
       el("state").textContent=data.status==="paid"?"Đã xác nhận thanh toán. Vui lòng kiểm tra vé trong Messenger hoặc email.":data.status==="expired"?"Đã hết thời gian chuyển khoản. Nếu đã chuyển tiền, vui lòng nhắn lại page để được kiểm tra.":"Đơn hiện không nhận chuyển khoản. Vui lòng nhắn lại page để được hỗ trợ.";
@@ -77,4 +82,5 @@ else el("state").textContent=invalid;
 window.addEventListener("hashchange",()=>location.reload());
 </script>
 </body>
+<script type="module" src="/static-visitor-presence.mjs" data-presence-page="/thanh-toan.html"></script>
 </html>

@@ -1,6 +1,7 @@
 "use client";
 import {useEffect,useState} from "react";
 import {artistPhotoNotice} from "../../lib/show-family-policy";
+import {useLiveVisitorPresence} from "../live-presence";
 import QRCode from "qrcode";
 type Ticket={promotional?:boolean;fare?:string;id:string;seat:string;zone:string|null;checkedIn:boolean;qrValue:string};
 type Data={code:string;showId:string;showTitle:string;artist:string|null;showDate:string|null;showTime:string|null;venueName:string|null;venueAddress:string|null;buyerName:string;isVipInvitation?:boolean;amount:number;groupQrValue?:string;tickets:Ticket[]};
@@ -22,6 +23,8 @@ function accent(ticket:Ticket) {
 }
 export default function TicketsPage(){
  const [data,setData]=useState<Data|null>(null),[error,setError]=useState(""),[images,setImages]=useState<Record<string,string>>({});
+ const kind=data?.isVipInvitation?"invitation":data?.tickets.some(t=>t.promotional)?"promotional":data?.tickets.some(t=>t.fare==="child")?"child":"none";
+ useLiveVisitorPresence(data?.showId||"site","viewing",kind);
  useEffect(()=>{const q=new URLSearchParams(window.location.search);const code=q.get("code"),token=q.get("token"),ticket=q.get("ticket");if(!ticket&&(!code||!token)){setError("Thiếu mã đơn hoặc mã bảo mật");return}
  fetch(ticket?"/api/tickets?ticket="+encodeURIComponent(ticket):"/api/tickets?code="+encodeURIComponent(code||"")+"&token="+encodeURIComponent(token||""),{cache:"no-store"}).then(async r=>{const d=await r.json();if(!r.ok)throw Error(d.error||"Không tải được vé");return d as Data}).then(async d=>{setData(d);const entries=await Promise.all(d.tickets.map(async t=>[t.id,await QRCode.toDataURL(t.qrValue,{width:320,margin:2,errorCorrectionLevel:"M"})] as const));if(d.groupQrValue)entries.push(["group",await QRCode.toDataURL(d.groupQrValue,{width:360,margin:2,errorCorrectionLevel:"M"})]);setImages(Object.fromEntries(entries))}).catch(e=>setError(e instanceof Error?e.message:"Không tải được vé"))},[]);
  const first=data?.tickets[0];
