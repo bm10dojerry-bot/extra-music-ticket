@@ -150,11 +150,26 @@ export default function CheckinPage({embedded=false}:{embedded?:boolean}){
    }
   }catch{/* Keep scanning with the camera's default focus when a driver rejects this setting. */}
  }
- async function start(){try{const w=window as unknown as {BarcodeDetector?:new(o:{formats:string[]})=>Scanner};if(!w.BarcodeDetector)throw Error("Trình duyệt chưa hỗ trợ quét trực tiếp; dùng Chrome hoặc dán QR.");const detector=new w.BarcodeDetector({formats:["qr_code"]});const s=await navigator.mediaDevices.getUserMedia({video:{facingMode:"environment"},audio:false});if(!alive){s.getTracks().forEach(t=>t.stop());return}stream.current=s;if(video.current){video.current.srcObject=s;await video.current.play()}
+ async function start(){try{const w=window as unknown as {BarcodeDetector?:new(o:{formats:string[]})=>Scanner;jsQR?:(data:Uint8ClampedArray,width:number,height:number)=>{data:string}|null};
+ let native:Scanner|undefined;
+ try{if(w.BarcodeDetector)native=new w.BarcodeDetector({formats:["qr_code"]})}catch{}
+ const canvas=document.createElement("canvas");
+ const ctx=canvas.getContext("2d",{willReadFrequently:true});
+ let loading:Promise<void>|undefined;
+ async function fallback(v:HTMLVideoElement){
+  if(!w.jsQR){loading??=new Promise<void>((resolve,reject)=>{const script=document.createElement("script");script.src="/qr-decoder.js";script.onload=()=>resolve();script.onerror=()=>reject(Error("Không tải được bộ đọc QR"));document.head.appendChild(script)});await loading}
+  if(!ctx||!w.jsQR||!v.videoWidth||!v.videoHeight)return [];
+  const scale=Math.min(1,960/Math.max(v.videoWidth,v.videoHeight));
+  canvas.width=Math.max(1,Math.round(v.videoWidth*scale));canvas.height=Math.max(1,Math.round(v.videoHeight*scale));
+  ctx.drawImage(v,0,0,canvas.width,canvas.height);
+  const result=w.jsQR(ctx.getImageData(0,0,canvas.width,canvas.height).data,canvas.width,canvas.height);
+  return result?[{rawValue:result.data}]:[];
+ }
+ const detector:Scanner={async detect(v){if(native){try{return await native.detect(v)}catch{native=undefined}}return fallback(v)}};const s=await navigator.mediaDevices.getUserMedia({video:{facingMode:"environment"},audio:false});if(!alive){s.getTracks().forEach(t=>t.stop());return}stream.current=s;if(video.current){video.current.srcObject=s;await video.current.play()}
  const track=s.getVideoTracks()[0];
  if(!alive)return;
  if(track)void enableAutoFocus(track);
- timer=setInterval(async()=>{if(detecting||!video.current||video.current.readyState<2)return;detecting=true;try{const f=await detector.detect(video.current);if(!alive)return;const raw=f[0]?.rawValue||"";if(!raw){lastSeen="";return}if(raw!==lastSeen&&!rawRef.current&&!busyRef.current&&!request.current){lastSeen=raw;captured.current(raw)}}catch{}finally{detecting=false}},300);
+ timer=setInterval(async()=>{if(detecting||!video.current||video.current.readyState<2)return;detecting=true;try{const f=await detector.detect(video.current);if(!alive)return;const raw=f[0]?.rawValue||"";if(!raw){lastSeen="";return}if(raw!==lastSeen&&!rawRef.current&&!busyRef.current&&!request.current){lastSeen=raw;captured.current(raw)}}catch(e){if(alive)setMessage(e instanceof Error?e.message:"Không đọc được QR")}finally{detecting=false}},300);
  }catch(e){if(alive){setMessage(e instanceof Error?e.message:"Không mở được camera");setCamera(false)}}}
  void start();return()=>{alive=false;if(timer)clearInterval(timer);stream.current?.getTracks().forEach(t=>t.stop());stream.current=null}},[camera]);
  async function confirm(singleOrder?:Group,cameraSeat=false){
