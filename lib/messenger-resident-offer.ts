@@ -4,6 +4,7 @@ import type {AiSalesShow} from "./ai-sales-checkout";
 
 const showId = "trinh-dinh-quang-1212";
 const label = "Ưu đãi cư dân · Trịnh Đình Quang 12/12";
+const whichShow = "Mình đang hỏi ưu đãi cư dân cho đêm Trịnh Đình Quang ngày 12/12 đúng không ạ?";
 const askProof = "Mình gửi giúp em ảnh mục Giới thiệu trên Facebook đang nhắn tin, thấy tên, dòng “Sống tại” và dấu Công khai cạnh dòng đó nhé. Mình có thể che thông tin khác hoặc gửi link trang cá nhân để sale kiểm tra.";
 const offers: Record<number,string> = {
   1:"Đi một mình giảm 50% cho Chạm Sao, Mộng Mơ hoặc Ngân Vang.",
@@ -55,19 +56,22 @@ export async function residentOfferPlan(options:Options, loadShows:()=>Promise<A
   const pending = messages.slice(messages.findLastIndex(m=>m.sender==="staff")+1).filter(m=>m.sender==="customer").map(m=>m.body).join(" ");
   const text = norm(pending);
   const prior = lastPrompt(messages);
+  const lastStaff=messages.findLast(m=>m.sender==="staff");
+  const confirmedShow=lastStaff?.staff_name==="EXTRA AI" && lastStaff.body.includes(whichShow)
+    && /^(?:dung(?: roi)?|da dung|vang|phai|ok|chinh xac)(?: (?:a|em|nhe|roi))*$/.test(current);
   const hasLink = profileLink.test(pending);
   const localIntent = discount.test(text) || /\b(?:nguoi|dan|cu dan|(?:minh|em|anh|chi|toi|nha) (?:song (?:o|tai)|o)|facebook (?:o|ghi)|fb (?:o|ghi)) (?:lao cai|lc|sa ?pa)\b/.test(text);
   const priceOrGreeting = /\b(?:gia ve|ve bao nhieu|xin gia|bao gia|mua ve|dat ve|quan tam|chao|hello|xin thong tin)\b/.test(text) || /^(?:hi|alo|ad oi|em oi|gia)$/.test(text);
-  if (!localIntent && !party.test(text) && !prior && !priceOrGreeting && !hasLink) return null;
+  if (!confirmedShow && !localIntent && !party.test(text) && !prior && !priceOrGreeting && !hasLink) return null;
   if (!known && !prior && !reference.test(norm(messages.map(m=>m.body).join(" "))) && !localIntent) return null;
   const shows = await loadShows();
   if (!shows.some(s=>s.id===showId)) return null;
-  const scopedKnown = known ?? (prior ? showId : undefined);
+  const scopedKnown = confirmedShow ? showId : known ?? (prior ? showId : undefined);
   const history = messages.map(m=>({sender:m.sender==="customer"?"customer" as const:"staff" as const, body:m.body.replace(/\btdq\b/gi,"Trịnh Đình Quang")}));
   const memory = deriveMessengerSaleMemory({messages:history, shows, referral:scopedKnown?{ref:scopedKnown}:undefined});
   if (memory.showSelectionUnresolved || memory.showId !== showId) {
     if (!memory.showId && localIntent && (local.test(text) || /mua (?:3|5)(?: ve)? tang (?:1|2)/.test(text)))
-      return {body:"Mình đang hỏi ưu đãi cư dân cho đêm Trịnh Đình Quang ngày 12/12 hay một show khác ạ?"};
+      return {body:whichShow};
     return null;
   }
   const group = /\bmua (?:3|ba)(?: ve)? tang (?:1|mot)\b/.test(text) ? 4
@@ -83,6 +87,6 @@ export async function residentOfferPlan(options:Options, loadShows:()=>Promise<A
     return {body:label+"\nEm đã nhận ảnh. Sale sẽ kiểm tra thêm vì ảnh chưa xác nhận đủ tên Facebook, nơi sống tại Lào Cai/Sa Pa và chế độ Công khai.",review:"Ảnh chưa đủ để đối chiếu. Kiểm tra trang Facebook của chính người nhắn trước khi chốt ưu đãi."};
   }
   if(prior && /\b(?:dia diem|o dau|may gio|duong di|gui xe|an toi)\b/.test(current) && !localIntent) return null;
-  const intro = faq && priceOrGreeting && !prior ? faq.trim()+"\n" : "";
+  const intro = faq && priceOrGreeting && !prior && !discount.test(norm(faq)) ? faq.trim()+"\n" : "";
   return {body:intro+label+"\n"+applicable+" Điều kiện là Facebook của người mua công khai nơi sống tại Lào Cai hoặc Sa Pa. "+askProof};
 }

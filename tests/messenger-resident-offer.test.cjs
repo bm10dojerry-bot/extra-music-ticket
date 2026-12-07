@@ -31,7 +31,9 @@ test("price CTA from the right ad preserves prices and explains the condition",a
   assert.equal(await plan([customer("giá vé?")],{known:other}),null);
 });
 test("unknown show, switch, expiry, birthday, opt out and transfer claims",async()=>{
-  assert.match((await plan([customer("Ưu đãi người Lào Cai sao em?")])).body,/hay một show khác/);
+  const clarify=await plan([customer("Ưu đãi người Lào Cai sao em?")]);
+  assert.match(clarify.body,/đúng không/);
+  assert.match((await plan([customer("Ưu đãi người Lào Cai sao em?"),ai(clarify.body),customer("Dạ đúng")])).body,/Mình gửi giúp em ảnh/);
   assert.equal(await plan([customer("Khắc Việt mua 3 tặng 1?")],fromAd),null);
   for(const text of ["em đã chuyển khoản","sinh nhật có ưu đãi gì","em không ở Lào Cai","mua vé thường","show ở Lào Cai hay Sa Pa?"])
     assert.equal(await plan([customer(text)],fromAd),null);
