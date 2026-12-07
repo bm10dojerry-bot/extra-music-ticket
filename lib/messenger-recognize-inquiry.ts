@@ -15,7 +15,7 @@ type Recognition={showId?:string|null;since?:string;caption?:string;reply?:strin
 export function simplePriceQuestion(body:string){
  return adPriceQuestion(body)||/^(?:(?:da |em oi |cho (?:minh|anh|chi|em) (?:hoi|xin) |xin |cho xin )*)(?:gia(?: ve)?(?: (?:show|dem nhac|chuong trinh))?(?: (?:nay|do))?(?: (?:la )?bao nhieu(?: tien)?| the nao)?|ve(?: gia)? bao nhieu(?: tien)?)(?: (?:a|em|voi|nhe|nhi))*$/.test(norm(body));
 }
-export async function recognizeInquiry(messages:readonly Message[],page:string,psid:string,verifiedContext?:string|null):Promise<Recognition>{
+export async function recognizeInquiry(messages:readonly Message[],page:string,psid:string,verifiedContext?:string|null,checkResident=false):Promise<Recognition>{
  const customer=messages.filter(m=>m.sender==="customer"),latest=customer.at(-1);
  if(!latest?.created_at)return {};
  const stamp=Date.parse(latest.created_at),isImage=latest.body.startsWith(marker);
@@ -35,8 +35,8 @@ export async function recognizeInquiry(messages:readonly Message[],page:string,p
  const shows=await listAiSalesShows();
  const textMatch=matchShowEvidence(question,shows);
  if(image?.external_message_id && process.env.EXTRA_AI_SALE_INBOUND_IMAGE!=="0"){
-  const reading=await readMessengerImage(image.external_message_id,psid,page);
-  if(isImage)result.reading=reading;
+  const reading=await readMessengerImage(image.external_message_id,psid,page,checkResident);
+  if(isImage || (checkResident && reading?.resident))result.reading=reading;
   if(reading?.kind==="poster"||reading?.kind==="seat_map"){
    const visible=matchShowEvidence(reading.showText??"",shows);
    if(!reading.multipleShows && visible.id){
