@@ -36,7 +36,8 @@ export async function recognizeInquiry(messages:readonly Message[],page:string,p
  const textMatch=matchShowEvidence(question,shows);
  if(image?.external_message_id && process.env.EXTRA_AI_SALE_INBOUND_IMAGE!=="0"){
   const reading=await readMessengerImage(image.external_message_id,psid,page,checkResident);
-  if(isImage || (checkResident && reading?.resident))result.reading=reading;
+  if(isImage)result.reading=reading;
+  else if(checkResident && reading?.resident)result.reading=reading;
   if(reading?.kind==="poster"||reading?.kind==="seat_map"){
    const visible=matchShowEvidence(reading.showText??"",shows);
    if(!reading.multipleShows && visible.id){

@@ -10,9 +10,11 @@ const worker = "lib/ai-sales.ts";
 let source = replaceOnce(fs.readFileSync(worker, "utf8"), 'import "server-only";', 'import "server-only";\n' + imports);
 source = replaceOnce(source, '||latestQuote?.showId).catch(()=>({} as Awaited<ReturnType<typeof recognizeInquiry>>))',
   '||latestQuote?.showId,inspectResidentImage(messages)).catch(()=>({} as Awaited<ReturnType<typeof recognizeInquiry>>))');
+source = replaceOnce(source, "type AiChat={id:string;customer_name:", "type AiChat={id:string;show_id:string|null;customer_name:");
+source = replaceOnce(source, "&select=id,customer_name,channel,messenger_page_id,", "&select=id,show_id,customer_name,channel,messenger_page_id,");
 const marker = '  if(chat.messenger_page_id==="1223940670813189" && !isNewImage && !recognition.reply &&';
 source = replaceOnce(source, marker, `  if((!currentOrder || currentOrder.status==="expired") && !customerDeclined(latest.body)){
-    const resident=await residentOfferPlan({messages,known:commentContext?.showId,since:recognition.since,
+    const resident=await residentOfferPlan({messages,known:recognition.showId===undefined?(baseComment?.showId??chat.show_id):recognition.showId,since:recognition.since,
       imageKind:recognition.reading?.kind,evidence:recognition.reading?.resident,faq:recognition.reply},listAiSalesShows);
     if(resident){
       await guard(job);
