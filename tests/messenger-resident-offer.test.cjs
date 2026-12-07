@@ -11,7 +11,7 @@ function load(name, mocks={}) {
   new Function("require","exports","module",js)(key=>Object.hasOwn(mocks,key)?mocks[key]:key.startsWith("./")?load(key.slice(2),mocks):require(key),mod.exports,mod);
   return mod.exports;
 }
-const {residentOfferPlan,inspectResidentImage}=load("messenger-resident-offer");
+const {residentOfferPlan,inspectResidentImage,canDiscussResidentOrder}=load("messenger-resident-offer");
 const mark="[Khách gửi ảnh; chưa đọc nội dung ảnh.]";
 const target="trinh-dinh-quang-1212",other="khac-viet-2612";
 const shows=[{id:target,artist:"Trịnh Đình Quang",date:"2026-12-12"},{id:other,artist:"Khắc Việt",date:"2026-12-26"}].map(s=>({...s,title:"Đêm nhạc "+s.artist}));
@@ -73,4 +73,13 @@ test("real worker wires residence before ticket offers, after human and payment 
  assert.ok(branch<src.indexOf("const giftQuote="));
  assert.match(src.slice(branch,src.indexOf("const giftQuote=")),/handoffToSale/);
  assert.match(fs.readFileSync("lib/ai-sales-manual-timeout.ts","utf8"),/target\?\.assigned_staff_id \|\| resident.review \? null/);
+});
+
+test("a returning buyer can ask about a different show after payment; live order work still takes priority",async()=>{
+ assert.equal(canDiscussResidentOrder({status:"paid",showId:"dinh-dung-2811"}),true);
+ for(const status of ["review","pending"])assert.equal(canDiscussResidentOrder({status,showId:"dinh-dung-2811"}),false);
+ assert.equal(canDiscussResidentOrder({status:"paid",showId:target}),false);
+ const r=await plan([customer("Em hỏi thử ưu đãi cư dân Lào Cai cho show Trịnh Đình Quang 12/12. Nhóm em đi 4 người thì mua mấy vé, tặng mấy vé và cần gửi ảnh Facebook nào ạ?")]);
+ assert.match(r.body,/Đi 4 người, mua 3 tặng 1/);assert.doesNotMatch(r.body,/Đi một mình/);
+ assert.match(fs.readFileSync("lib/ai-sales.ts","utf8"),/if\(canDiscussResidentOrder\(currentOrder\)/);
 });

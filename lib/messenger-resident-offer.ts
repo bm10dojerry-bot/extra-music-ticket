@@ -1,8 +1,11 @@
 import {deriveMessengerSaleMemory, customerRequestsHuman} from "./messenger-sale-memory";
 import {explicitStop, norm, sensitiveQuestion} from "./ai-sales-timeout-policy";
-import type {AiSalesShow} from "./ai-sales-checkout";
+import type {AiSalesShow, AiSalesOrder} from "./ai-sales-checkout";
 
 const showId = "trinh-dinh-quang-1212";
+export function canDiscussResidentOrder(order:Pick<AiSalesOrder,"status"|"showId">|null|undefined) {
+  return !order || order.status==="expired" || (order.status==="paid" && order.showId!==showId);
+}
 const label = "Ưu đãi cư dân · Trịnh Đình Quang 12/12";
 const whichShow = "Mình đang hỏi ưu đãi cư dân cho đêm Trịnh Đình Quang ngày 12/12 đúng không ạ?";
 const askProof = "Mình gửi giúp em ảnh mục Giới thiệu trên Facebook đang nhắn tin, thấy tên, dòng “Sống tại” và dấu Công khai cạnh dòng đó nhé. Mình có thể che thông tin khác hoặc gửi link trang cá nhân để sale kiểm tra.";
@@ -74,9 +77,11 @@ export async function residentOfferPlan(options:Options, loadShows:()=>Promise<A
       return {body:whichShow};
     return null;
   }
+  const partyCounts = new Set([...text.matchAll(/\b([1-9]\d*) nguoi\b/g)].map(m=>Number(m[1])));
+  const people = partyCounts.size===1 ? [...partyCounts][0] : undefined;
   const group = /\bmua (?:3|ba)(?: ve)? tang (?:1|mot)\b/.test(text) ? 4
     : /\bmua (?:5|nam)(?: ve)? tang (?:2|hai)\b/.test(text) ? 7
-    : /\b(?:(?:1|mot) minh|di le)\b/.test(text) ? 1 : memory.quantity;
+    : /\b(?:(?:1|mot) minh|di le)\b/.test(text) ? 1 : people ?? memory.quantity;
   const applicable = (group && offers[group]) || terms;
   if (hasLink) return {body:label+"\nEm đã nhận link Facebook. Sale sẽ đối chiếu nơi sống công khai trên đúng trang của mình trước khi chốt ưu đãi.",review:"Đối chiếu link với người đang nhắn và dòng Sống tại công khai trước khi áp dụng ưu đãi."};
   if ((last.body.startsWith(imageMarker) || evidence || inspectResidentImage(messages,now)) && (prior || localIntent)) {
