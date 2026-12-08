@@ -7,6 +7,7 @@ import {allocateSaleCommissionLines} from "../../../../../lib/sale-commission";
 import {MINH_VUONG_GIFT_MAX_SEATS, MINH_VUONG_GIFT_OFFER, MINH_VUONG_GIFT_PRICE, MINH_VUONG_GIFT_SHOW_ID, isMinhVuongGiftSeat} from "../../../../../lib/minh-vuong-gift-policy";
 import {hasPoster} from "../../../../../lib/poster-offers";
 import {seatFare,validChildSeats} from "../../../../../lib/show-family-policy";
+import {SALE_OFFER_SHOW_ID,isSaleShowOffer,saleShowOffers,saleShowOfferAmount,saleShowOfferValidation,type SaleShowOfferLine} from "../../../../../lib/sale-show-offers";
 export const runtime="nodejs";
 export async function POST(req:NextRequest){
  if(process.env.SEPAY_CHECKOUT_ENABLED!=="true")return NextResponse.json({error:"Thanh toán đang được cấu hình, chưa mở nhận tiền."},{status:503});
@@ -17,12 +18,19 @@ export async function POST(req:NextRequest){
  const showId=String(body?.showId||""),seats=body?.seats,name=String(body?.name||"").trim(),phone=String(body?.phone||"").trim(),email=String(body?.email||"").trim();
  if(!/^[a-z0-9-]{3,100}$/.test(showId)||!Array.isArray(seats)||seats.length<1||seats.length>(body?.promotion&&body.promotion!=="none"?20:12)||seats.some((x:unknown)=>typeof x!=="string")||new Set(seats).size!==seats.length||name.length<2||name.length>120||!/^[0-9+(). -]{9,20}$/.test(phone)||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))return NextResponse.json({error:"Thông tin đặt vé không hợp lệ."},{status:400});
  const promotion=String(body?.promotion||"none");
+ const saleOffer=isSaleShowOffer(promotion)?promotion:null;
+ if(saleOffer){
+  if(!(await requireRole(["sale"])))return NextResponse.json({error:"Ưu đãi này chỉ áp dụng cho đơn do nhân viên Sale tạo."},{status:403});
+  if(showId!==SALE_OFFER_SHOW_ID)return NextResponse.json({error:"Ưu đãi này chỉ áp dụng show Trịnh Đình Quang ngày 12/12."},{status:400});
+  if(body?.residentVerified!==true)return NextResponse.json({error:"Sale cần xác minh điều kiện cư dân Lào Cai / Sa Pa trước khi áp dụng ưu đãi."},{status:400});
+ }
  const childSeats=body?.childSeats===undefined?[]:body.childSeats;
  if(!validChildSeats(childSeats,seats))return NextResponse.json({error:"Ghế vé trẻ em phải thuộc các ghế mua và không được trùng."},{status:400});
  const giftSeats=body?.giftSeats??[];
  const giftCounts:Record<string,number>={none:0,couple5:0,buy5:1,buy10:2,buy20:3};
- if(!Object.prototype.hasOwnProperty.call(giftCounts,promotion)||!Array.isArray(giftSeats)||giftSeats.some((x:unknown)=>typeof x!=="string")||new Set(giftSeats).size!==giftSeats.length||giftSeats.some((x:string)=>seats.includes(x)))return NextResponse.json({error:"Ghế tặng hoặc chương trình khuyến mại không hợp lệ."},{status:400});
- if(giftSeats.length!==giftCounts[promotion]||promotion==="buy5"&&seats.length!==5||promotion==="buy10"&&seats.length!==10||promotion==="buy20"&&seats.length!==20||promotion==="none"&&giftSeats.length>0||promotion==="couple5"&&seats.length!==2)return NextResponse.json({error:"Số ghế mua và ghế tặng không đúng chương trình."},{status:400});
+ if((!saleOffer&&!Object.prototype.hasOwnProperty.call(giftCounts,promotion))||!Array.isArray(giftSeats)||giftSeats.some((x:unknown)=>typeof x!=="string")||new Set(giftSeats).size!==giftSeats.length||giftSeats.some((x:string)=>seats.includes(x)))return NextResponse.json({error:"Ghế tặng hoặc chương trình khuyến mại không hợp lệ."},{status:400});
+ if(saleOffer?(giftSeats.length!==saleShowOffers[saleOffer].gifts||seats.length!==saleShowOffers[saleOffer].paid):(giftSeats.length!==giftCounts[promotion]||promotion==="buy5"&&seats.length!==5||promotion==="buy10"&&seats.length!==10||promotion==="buy20"&&seats.length!==20||promotion==="none"&&giftSeats.length>0||promotion==="couple5"&&seats.length!==2))return NextResponse.json({error:"Số ghế mua và ghế tặng không đúng chương trình."},{status:400});
+ if(saleOffer&&childSeats.length)return NextResponse.json({error:"Ưu đãi Sale áp dụng giá vé người lớn, không cộng dồn giảm giá trẻ em."},{status:400});
  if(promotion!=="none"&&!hasPoster(showId)&&!(await requireRole(["sale"])))return NextResponse.json({error:"Ưu đãi ghế tặng chỉ áp dụng qua tài khoản Sale."},{status:403});
  const show=(await loadShows()).find(x=>x.id===showId);
  if(!show||!venues.some(v=>v.id===show.venue)||["sold_out","ended","live","pending"].includes(show.status))return NextResponse.json({error:"Show không mở bán."},{status:400});
@@ -34,6 +42,13 @@ export async function POST(req:NextRequest){
  if(central&&(show.id!==MINH_VUONG_GIFT_SHOW_ID||show.venue!=="ccc"||show.date!=="2026-12-05"||promotion!=="none"||childSeats.length||seats.some((id:string)=>!isMinhVuongGiftSeat(id)||valid.get(id)!=="D")))return NextResponse.json({error:"Ưu đãi chỉ áp dụng cho ghế trung tâm G16–G65 và H16–H65."},{status:400});
  let amount=0;for(const id of seats as string[]){const zone=valid.get(id),price=zone?show.prices[zone as "A"|"B"|"C"|"D"]:null;if(!zone||!Number.isSafeInteger(price)||!price||price<=0)return NextResponse.json({error:"Ghế hoặc giá vé không hợp lệ."},{status:400});amount+=central?MINH_VUONG_GIFT_PRICE:seatFare(price,childSeats.includes(id))}
  if(promotion==="couple5")amount=Math.round(amount*95/100);
+ if(saleOffer){
+  const toLine=(id:string):SaleShowOfferLine=>({id,zone:valid.get(id)||"",price:show.prices[valid.get(id)! as "A"|"B"|"C"|"D"]??0});
+  const paidLines=(seats as string[]).map(toLine),giftLines=(giftSeats as string[]).map(toLine);
+  const error=saleShowOfferValidation(saleOffer,paidLines,giftLines,childSeats);
+  if(error)return NextResponse.json({error},{status:400});
+  amount=saleShowOfferAmount(saleOffer,paidLines);
+ }
  if(giftSeats.length){
   const rank:Record<string,number>={A:0,B:1,C:2,D:3};
   const lowest=Math.max(...(seats as string[]).map(id=>rank[valid.get(id)!]));

@@ -12,7 +12,7 @@ export function presencePage(value:string){
 export const presenceLabels:Record<string,string>={
  "/":"Trang chủ", "/lichbieudien":"Lịch biểu diễn", "/show/[id]":"Trang show",
  "/minh-vuong-giai-dieu.html":"Quà tặng Minh Vương · Vé Giai Điệu 99.000đ",
- "/thanh-toan.html":"Thanh toán vé qua Messenger", "/ve":"Vé điện tử",
+ "/thanh-toan.html":"Thanh toán vé qua Messenger", "/thanh-toan-sale.html":"Thanh toán đơn do Sale tạo", "/ve":"Vé điện tử",
  "/checkin-samples":"Vé mẫu check-in", "/gioi-thieu":"Giới thiệu", "/lien-he":"Liên hệ", "/tuyen-dung":"Tuyển dụng",
  "/chinh-sach-quyen-rieng-tu":"Chính sách quyền riêng tư", "/xoa-du-lieu":"Yêu cầu xóa dữ liệu",
 };
