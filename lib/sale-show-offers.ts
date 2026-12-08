@@ -2,7 +2,7 @@
 export const SALE_OFFER_SHOW_ID = "trinh-dinh-quang-1212";
 export const saleShowOffers = {
   tdq_solo50: {label:"1 vé · giảm 50% (Chạm Sao, Mộng Mơ, Ngân Vang)",shortLabel:"1 vé giảm 50%",paid:1,gifts:0},
-  tdq_pair50: {label:"2 vé · vé giá thấp hơn giảm 50%",shortLabel:"2 vé, giảm 50% vé thứ hai",paid:2,gifts:0},
+  tdq_pair50: {label:"Mua 2 vé giảm 50% 1 vé",shortLabel:"Mua 2 vé giảm 50% 1 vé",paid:2,gifts:0},
   tdq_buy3gift1: {label:"Mua 3 vé tặng 1 · tổng 4 ghế",shortLabel:"3 tặng 1",paid:3,gifts:1},
   tdq_buy5gift2: {label:"Mua 5 vé tặng 2 · tổng 7 ghế",shortLabel:"5 tặng 2",paid:5,gifts:2},
 } as const;
