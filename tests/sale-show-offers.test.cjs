@@ -26,13 +26,15 @@ test("Sale show rules preserve exact purchase/gift counts and calculate approved
  assert.equal(policy.saleShowOfferAmount("tdq_pair50",[line("D1","D",199000),line("A1")]),498500);
  assert.equal(policy.saleShowOfferAmount("tdq_solo50",[line("A1","A",399001)]),199501);
 });
-test("5% Sale offer applies to 1–12 seats without residency restriction",()=>{
- for(const count of [1,2,5,12]){
+test("5% Sale offer applies to exactly two seats without residency restriction",()=>{
+ for(const count of [2]){
   const buys=Array.from({length:count},(_,i)=>line("A"+(i+1)));
   assert.equal(policy.saleShowOfferValidation("tdq_all5",buys,[]),null);
   assert.equal(policy.saleShowOfferAmount("tdq_all5",buys),Math.round(count*399000*0.95));
  }
  assert.ok(policy.saleShowOfferValidation("tdq_all5",[],[]));
+ assert.ok(policy.saleShowOfferValidation("tdq_all5",[line("A1")],[]));
+ assert.ok(policy.saleShowOfferValidation("tdq_all5",[line("A1"),line("A2"),line("A3")],[]));
  assert.ok(policy.saleShowOfferValidation("tdq_all5",Array.from({length:13},(_,i)=>line("A"+i)),[]));
  assert.ok(policy.saleShowOfferValidation("tdq_all5",[line("A1")],[line("A2")]));
 });
