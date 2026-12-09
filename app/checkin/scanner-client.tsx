@@ -122,7 +122,7 @@ export default function CheckinPage({embedded=false}:{embedded?:boolean}){
   if(storageBlocked||request.current){setMessage("Cần hoàn tất yêu cầu trước khi quét mã khác");return}
   if(!show){setMessage("Chọn show trước khi quét");return}
   if(!startBusy())return;
-  setMessage("");
+  setMessage("Đang xác minh vé với hệ thống…");
   try{const c=parse(raw);if(c.kind==="group"){const d=await groupCall(c,"inspect");if(d.result==="already_used")signal(true);if(d.result!=="ready"){if(autoAdmitSingle)clearScan();throw Error(labels[d.result]||"Không xác minh được đơn")}setGroup(d);setQuantity(d.remaining>0?1:0);if(autoAdmitSingle && d.total===1 && d.remaining===1)singleOrder=d;if(!d.remaining){signal(true);setMessage("⚠️ Đơn đã check-in đủ");if(autoAdmitSingle)clearScan()}}else{setGroup(null);const res=await fetch("/api/staff/checkin",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({ticket:c.ticket,secret:c.secret,show,action:"inspect"})});const info=await res.json();if(!res.ok){if(autoAdmitSingle)clearScan();throw Error(info.error||labels[info.result]||"Chưa đọc được vé")}setMessage(fareLabel(info)+(info.used?" · Đã sử dụng":" · Chờ xác nhận"))}}
   catch(e){if(autoAdmitSingle)clearScan();setMessage(e instanceof Error?e.message:"Không đọc được QR")}finally{endBusy()}
   if(singleOrder && rawRef.current===raw)await confirm(singleOrder);
@@ -170,12 +170,12 @@ export default function CheckinPage({embedded=false}:{embedded?:boolean}){
  const track=s.getVideoTracks()[0];
  if(!alive)return;
  if(track)void enableAutoFocus(track);
- timer=setInterval(async()=>{if(detecting||!video.current||video.current.readyState<2)return;detecting=true;try{const f=await detector.detect(video.current);if(!alive)return;const raw=f[0]?.rawValue||"";if(!raw){lastSeen="";return}if(raw!==lastSeen&&!rawRef.current&&!busyRef.current&&!request.current){lastSeen=raw;setScanHint("Đã nhận mã QR · đang kiểm tra vé…");captured.current(raw)}}catch(e){if(alive){setScanHint("Không thể giải mã QR");setMessage(e instanceof Error?e.message:"Không đọc được QR")}}finally{detecting=false}},300);
+ timer=setInterval(async()=>{if(detecting||!video.current||video.current.readyState<2)return;detecting=true;try{const f=await detector.detect(video.current);if(!alive)return;const raw=f[0]?.rawValue||"";if(!raw){lastSeen="";return}if(raw!==lastSeen&&!rawRef.current&&!busyRef.current&&!request.current){lastSeen=raw;setScanHint("");captured.current(raw)}}catch(e){if(alive){setScanHint("Không thể giải mã QR");setMessage(e instanceof Error?e.message:"Không đọc được QR")}}finally{detecting=false}},300);
  }catch(e){if(alive){setMessage(e instanceof Error?e.message:"Không mở được camera");setCamera(false)}}}
  void start();return()=>{alive=false;if(timer)clearInterval(timer);stream.current?.getTracks().forEach(t=>t.stop());stream.current=null}},[camera]);
  async function confirm(singleOrder?:Group,cameraSeat=false){
   if(storageBlocked||!show||!startBusy())return;
-  setMessage("");
+  setMessage("Đang xác minh vé với hệ thống…");
   try{
    const c=parse(rawRef.current);
    if(c.kind==="group"){
@@ -199,14 +199,14 @@ export default function CheckinPage({embedded=false}:{embedded?:boolean}){
     if(d.result==="already_used")signal(true);
     throw Error(labels[d.result]||"Không thể check-in nhóm");
    }
-   const r=await fetch("/api/staff/checkin",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({ticket:c.ticket,secret:c.secret,show})});
+   const r=await fetch("/api/staff/checkin",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({ticket:c.ticket,secret:c.secret,show}),signal:AbortSignal.timeout(12000)});
    const d=await r.json();if(d.result!=="checked_in"){
     if(d.result==="already_used")signal(true);
     if(cameraSeat && r.status>=400 && r.status<500)clearScan();
     throw Error(d.result==="already_used"?"⚠️ Vé đã check-in trước đó":d.error||labels[d.result]||"Vé không hợp lệ");
    }
    signal(false);setMessage(fareLabel(d)+" · Đã check-in");clearScan();void refresh();
-  }catch(e){if(request.current)setUncertain(true);setMessage(e instanceof Error?e.message:"Chưa nhận được kết quả check-in")}finally{endBusy()}
+  }catch(e){if(request.current)setUncertain(true);setMessage(e instanceof Error?(e.name==="TimeoutError"?"Máy chủ phản hồi quá lâu. Kiểm tra trạng thái vé trước khi quét lại.":e.message):"Chưa nhận được kết quả check-in")}finally{endBusy()}
  }
 
  const duplicate=/đã qua sử dụng|đã check-in trước đó|đã check-in đủ|đã sử dụng/i.test(message);
@@ -227,8 +227,8 @@ export default function CheckinPage({embedded=false}:{embedded?:boolean}){
 .camera-stage video{position:absolute;inset:0;width:100%!important;height:100%;margin:0!important;object-fit:cover;object-position:center;border-radius:0!important;z-index:-1}
 .camera-stage>button:first-of-type{position:absolute;top:max(12px,env(safe-area-inset-top));right:12px}
 .camera-stage>h2,.camera-stage>section,.camera-stage>p[role=alert]{position:absolute;bottom:max(16px,env(safe-area-inset-bottom));left:4%;right:4%;max-height:65%;overflow:auto;background:#20232a!important;border-radius:12px;color:white;text-align:center}
-.camera-stage>.gate-feedback{position:absolute;top:max(68px,calc(env(safe-area-inset-top) + 60px));left:4%;right:4%;pointer-events:none}
-`}</style><button disabled={(!show&&!demo)||storageBlocked} style={button} onClick={toggleCamera}>{camera?"Tắt camera":"Mở camera liên tục"}</button>{demo&&<strong> CHẾ ĐỘ THỬ</strong>}{camera&&<><video ref={video} playsInline muted style={{width:"100%",marginTop:12,borderRadius:12}}/><p style={{position:"absolute",top:"45%",left:"5%",right:"5%",textAlign:"center",background:"#0009",padding:10,borderRadius:8,pointerEvents:"none"}}>{scanHint}</p></>}
+.camera-stage>.gate-feedback{position:absolute;top:35%;left:4%;right:4%;pointer-events:none;z-index:10;background:#1b202be8!important;padding:18px!important;border:2px solid #f8c46d;box-shadow:0 6px 30px #0009;overflow-wrap:anywhere}
+`}</style><button disabled={(!show&&!demo)||storageBlocked} style={button} onClick={toggleCamera}>{camera?"Tắt camera":"Mở camera liên tục"}</button>{demo&&<strong> CHẾ ĐỘ THỬ</strong>}{camera&&<><video ref={video} playsInline muted style={{width:"100%",marginTop:12,borderRadius:12}}/>{!message&&scanHint&&<p style={{position:"absolute",top:"45%",left:"5%",right:"5%",textAlign:"center",background:"#0009",padding:10,borderRadius:8,pointerEvents:"none",whiteSpace:"normal"}}>{scanHint}</p>}</>}
  {!camera&&<><p>Quét QR cả đơn hoặc QR từng ghế. Camera không tự tắt sau mỗi lượt.</p>
  <textarea ref={inputRef} aria-label="Quét vé USB hoặc dán đường dẫn QR" onKeyDown={event=>{
   if(event.key!=="Enter" || event.shiftKey || event.nativeEvent.isComposing)return;
