@@ -16,6 +16,8 @@ export function middleware(request:NextRequest){
   }
  }
  if(host==="checkin.iextra.net"){
+  // iOS needs the local QR decoder; do not rewrite its script to the check-in page.
+  if(pathname==="/qr-decoder.js")return NextResponse.next();
   if(pathname.startsWith("/_next/")||pathname==="/favicon.ico"||pathname.startsWith("/api/staff/login")||pathname.startsWith("/api/staff/logout")||pathname.startsWith("/api/staff/checkin")||pathname.startsWith("/api/admin/login")||pathname==="/reset-password"||pathname==="/api/auth/forgot-password"||pathname==="/api/auth/reset-password")return NextResponse.next();
   if(pathname==="/checkin"||pathname.startsWith("/checkin/"))return NextResponse.next();
   if(pathname.startsWith("/api/"))return NextResponse.json({error:"Không có quyền truy cập API này từ cổng soát vé"},{status:403});
