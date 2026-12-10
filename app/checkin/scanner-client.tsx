@@ -227,7 +227,7 @@ export default function CheckinPage({embedded=false}:{embedded?:boolean}){
 .camera-stage video{position:absolute;inset:0;width:100%!important;height:100%;margin:0!important;object-fit:cover;object-position:center;border-radius:0!important;z-index:-1}
 .camera-stage>button:first-of-type{position:absolute;top:max(12px,env(safe-area-inset-top));right:12px}
 .camera-stage>h2,.camera-stage>section,.camera-stage>p[role=alert]{position:absolute;bottom:max(16px,env(safe-area-inset-bottom));left:4%;right:4%;max-height:65%;overflow:auto;background:#20232a!important;border-radius:12px;color:white;text-align:center}
-.camera-stage>.gate-feedback{position:absolute;top:35%;left:4%;right:4%;pointer-events:none;z-index:10;background:#1b202be8!important;padding:18px!important;border:2px solid #f8c46d;box-shadow:0 6px 30px #0009;overflow-wrap:anywhere}
+.camera-stage>.gate-feedback{position:absolute;top:35%;left:50%;right:auto;transform:translateX(-50%);width:min(90vw,480px);max-width:calc(100vw - 32px);box-sizing:border-box;pointer-events:none;z-index:10;background:#1b202be8!important;padding:16px!important;border:2px solid #f8c46d;box-shadow:0 6px 30px #0009;overflow-wrap:anywhere;white-space:normal}
 `}</style><button disabled={(!show&&!demo)||storageBlocked} style={button} onClick={toggleCamera}>{camera?"Tắt camera":"Mở camera liên tục"}</button>{demo&&<strong> CHẾ ĐỘ THỬ</strong>}{camera&&<><video ref={video} playsInline muted style={{width:"100%",marginTop:12,borderRadius:12}}/>{!message&&scanHint&&<p style={{position:"absolute",top:"45%",left:"5%",right:"5%",textAlign:"center",background:"#0009",padding:10,borderRadius:8,pointerEvents:"none",whiteSpace:"normal"}}>{scanHint}</p>}</>}
  {!camera&&<><p>Quét QR cả đơn hoặc QR từng ghế. Camera không tự tắt sau mỗi lượt.</p>
  <textarea ref={inputRef} aria-label="Quét vé USB hoặc dán đường dẫn QR" onKeyDown={event=>{
@@ -244,7 +244,7 @@ export default function CheckinPage({embedded=false}:{embedded?:boolean}){
  {!camera&&!uncertain&&!group&&value&&<button style={{...button,marginTop:12}} disabled={busy||storageBlocked||!show} onClick={()=>void confirm()}>Xác nhận vé riêng / tiếp tục</button>}
  {uncertain&&<p role="alert">Kết quả chưa rõ. Giữ nguyên số người và thử lại cùng yêu cầu để tránh đếm hai lần.</p>}
  {message&&<div className={camera?"gate-feedback":undefined} role={duplicate?"alert":"status"} style={{background:camera?"transparent":duplicate?"#991b1b":admitted?"#14532d":"#493406",color:camera?(duplicate?"#ffb4b4":admitted?"#61ff91":"white"):"white",padding:camera?0:16,borderRadius:camera?0:12,textAlign:"center"}}>
- <strong style={{display:"block",fontSize:"clamp(16px,5vw,38px)",textShadow:camera?(duplicate?"0 0 2px white, 0 0 4px white":"0 1px 2px #222"):undefined,lineHeight:1.15}}>{duplicate?"VÉ ĐÃ QUA SỬ DỤNG":admitted?"ĐÃ CHECK-IN":message}</strong>
+ <strong style={{display:"block",fontSize:camera?"clamp(18px,5vw,26px)":"clamp(16px,5vw,38px)",maxWidth:"100%",whiteSpace:"normal",overflowWrap:"anywhere",wordBreak:"normal",textAlign:"center",textShadow:camera?(duplicate?"0 0 2px white, 0 0 4px white":"0 1px 2px #222"):undefined,lineHeight:1.15}}>{duplicate?"VÉ ĐÃ QUA SỬ DỤNG":admitted?"ĐÃ CHECK-IN":message}</strong>
  {!camera&&(duplicate||admitted)&&<div style={{marginTop:5,fontSize:18}}>{duplicate?"Dừng lại · Không cộng thêm lượt":message}</div>}
  </div>}</div>}
  {embedded&&<p>Quét vé thực tế trên trang check-in dành riêng cho nhân viên tại cổng.</p>}
