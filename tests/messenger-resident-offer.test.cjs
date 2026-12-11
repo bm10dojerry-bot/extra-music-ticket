@@ -21,7 +21,7 @@ const ai=body=>({sender:"staff",staff_name:"EXTRA AI",body});
 const fromAd={known:target};
 const plan=(messages,opts={})=>residentOfferPlan({messages,now,...opts},async()=>shows);
 test("four campaign bundles and the solo tier limit",async()=>{
-  for (const [text,rule] of [["đi 1 mình",/50% cho Chạm Sao, Mộng Mơ hoặc Ngân Vang/],["mua 2 vé",/vé thứ hai giảm 50%/],["mua 3 tặng 1",/Đi 4 người, mua 3 tặng 1/],["đi 7 người",/Đi 7 người, mua 5 tặng 2/]]) {
+  for (const [text,rule] of [["đi 1 mình",/50% cho Chạm Sao, Mộng Mơ hoặc Ngân Vang/],["mua 2 vé",/giảm 50% giá vé rẻ hơn/],["mua 3 tặng 1",/Đi 4 người, mua 3 tặng 1/],["đi 7 người",/Đi 7 người, mua 5 tặng 2/]]) {
     const reply=await plan([customer("Show Trịnh Đình Quang "+text)]);
     assert.match(reply.body,rule);assert.match(reply.body,/Công khai/);assert.equal(reply.review,undefined);
   }
@@ -82,4 +82,31 @@ test("a returning buyer can ask about a different show after payment; live order
  const r=await plan([customer("Em hỏi thử ưu đãi cư dân Lào Cai cho show Trịnh Đình Quang 12/12. Nhóm em đi 4 người thì mua mấy vé, tặng mấy vé và cần gửi ảnh Facebook nào ạ?")]);
  assert.match(r.body,/Đi 4 người, mua 3 tặng 1/);assert.doesNotMatch(r.body,/Đi một mình/);
  assert.match(fs.readFileSync("lib/ai-sales.ts","utf8"),/if\(canDiscussResidentOrder\(currentOrder\)/);
+});
+
+test("TDQ refuses the unapproved 80 percent offer only within the resolved show",async()=>{
+ const r=await plan([customer("Show Trịnh Đình Quang giảm 80% không?")],fromAd);
+ assert.match(r.body,/không có ưu đãi giảm 80%/);assert.equal(r.review,undefined);
+ assert.equal(await plan([customer("Khắc Việt giảm 80% không?")],fromAd),null);
+ assert.equal(await plan([customer("giảm 80% không?")],{known:other}),null);
+});
+test("TDQ outside-area 5 percent requires exactly two adult tickets and Sale handoff",async()=>{
+ const r=await plan([customer("Show Trịnh Đình Quang giảm 5% thế nào?")],fromAd);
+ assert.match(r.body,/đúng 2 vé/);assert.match(r.body,/ngoài Lào Cai\/Sa Pa/);
+ const outside=await plan([customer("Em không ở Lào Cai, mua 2 vé Trịnh Đình Quang giảm 5% không?")],fromAd);
+ assert.match(outside.body,/2 vé người lớn/);assert.match(outside.review,/tdq_all5/);
+ assert.equal(await plan([customer("Khắc Việt giảm 5% thế nào?")],{known:other}),null);
+});
+test("numbered TDQ resident menu is mapped only after it is offered or an explicit code is requested",async()=>{
+ const first=await plan([customer("Ưu đãi Trịnh Đình Quang?")],fromAd);
+ assert.match(first.body,/0 - Đi một mình/);assert.match(first.body,/3 - Đi 7 người/);
+ for(const [code,expected] of [["0",/Đi một mình giảm 50%/],["1",/giảm 50% giá vé rẻ hơn/],["2",/Đi 4 người, mua 3 tặng 1/],["3",/Đi 7 người, mua 5 tặng 2/]]){
+  const r=await plan([ai(first.body),customer(code)],fromAd);
+  assert.match(r.body,expected);assert.doesNotMatch(r.body,/0 - Đi một mình/);
+  assert.match(r.body,/Công khai/);
+ }
+ const ordinary=await plan([ai("Mình đi bao nhiêu người?"),customer("2")],{known:other});
+ assert.equal(ordinary,null);
+ const explicit=await plan([customer("Ưu đãi 3")],fromAd);
+ assert.match(explicit.body,/Đi 7 người, mua 5 tặng 2/);
 });
