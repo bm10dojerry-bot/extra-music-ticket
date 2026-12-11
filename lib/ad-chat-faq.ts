@@ -1,5 +1,5 @@
 import type {AiSalesShow} from "./ai-sales-checkout";
-import {priceLines,askedTiers} from "./ai-sales-consultation";
+import {priceLines,askedTiers,salesPreferences} from "./ai-sales-consultation";
 import {norm,sensitiveQuestion,explicitStop} from "./ai-sales-timeout-policy";
 import {customerRequestsHuman} from "./messenger-sale-memory";
 import {bellAdQuestions,bellAdAnswer} from "./khac-viet-itinerary";
@@ -47,6 +47,20 @@ function simpleTopics(body:string){
  const artist=/^(?:(?:show|dem nhac|chuong trinh)(?: nay)? (?:cua (?:ca si )?ai|co (?:ca si |nghe si )?nao)|ai (?:hat|bieu dien)|(?:ca si|nghe si) nao(?: (?:hat|bieu dien))?)$/.test(s);
  return {price,time,venue,artist};
 }
+// Offer the official self-booking route once, without collecting contacts or reserving seats.
+function priceBookingNextStep(show:AiSalesShow,history:readonly Turn[],body:string):string[]{
+ const validUrl=typeof show.url==="string"&&show.url==="https://iextra.net/show/"+encodeURIComponent(show.id);
+ if(!validUrl||!Object.values(show.prices).some(p=>typeof p==="number"&&Number.isSafeInteger(p)&&p>0))return [];
+ const recentCustomer=history.filter(m=>m.sender==="customer").slice(-4).map(m=>norm(m.body));
+ if([...recentCustomer,norm(body)].some(t=>/\b(?:chi tham khao|chi hoi gia|chua co nhu cau|khong can tu van|de suy nghi|de ban them)\b/.test(t)))return [];
+ const staff=history.filter(m=>m.sender==="staff").slice(-6);
+ if(staff.some(m=>m.body.includes(show.url)))return [];
+ const memory=salesPreferences(history,[show],show.id);
+ const next=["Mình có thể tự xem ghế và đặt vé tại: "+show.url];
+ const recentlyAsked=staff.some(m=>/\b(?:may nguoi|bao nhieu nguoi|may ve|bao nhieu ve)\b/.test(norm(m.body)));
+ if(!memory.quantity&&!recentlyAsked)next.push("Mình dự định đi mấy người để em gợi ý chỗ ngồi phù hợp ạ?");
+ return next;
+}
 /** Read-only FAQ. The caller is responsible for guarded delivery and human takeover. */
 export function knownShowFaq(show:AiSalesShow,body:string,history:readonly Turn[],channel:"messenger"|"website"="messenger",now=Date.now()):string|null{
  if(sensitiveQuestion(body)||explicitStop(body)||customerRequestsHuman(body))return null;
@@ -71,6 +85,7 @@ export function knownShowFaq(show:AiSalesShow,body:string,history:readonly Turn[
  if(topics.some(t=>t.price))lines.push("Dạ, giá vé đêm "+name+" tính theo từng người:",priceLines(show,body));
  if(topics.some(t=>t.time))lines.push("Đêm nhạc "+name+" bắt đầu lúc "+show.time.slice(0,5)+".");
  if(topics.some(t=>t.venue)&&show.venueName&&show.venueAddress)lines.push("Đêm nhạc "+name+" tổ chức tại "+show.venueName+" – "+show.venueAddress+".\nBản đồ: "+venueMapUrl(show));
+ if(channel==="messenger"&&topics.some(t=>t.price))lines.push(...priceBookingNextStep(show,history,body));
  return lines.length?lines.join("\n"):null;
 }
 export function upcomingShowChoices(shows:readonly AiSalesShow[]){
