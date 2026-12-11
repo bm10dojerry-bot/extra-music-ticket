@@ -140,3 +140,28 @@ test("existing verified context is kept for a venue inquiry without a new ad",as
  assert.equal(b.showId,null);
  assert.match(b.reply,/CCC Sa Pa[\s\S]*The Bell Coffee/);
 });
+
+
+test("Messenger price FAQs offer verified self-booking without repeating questions or links",()=>{
+ const h=conversation("1223940670813189");
+ const show=h.shows[0];
+ show.url="https://iextra.net/show/"+encodeURIComponent(show.id);
+ const faq=h.load("./ad-chat-faq").knownShowFaq;
+ const question="Giá vé bao nhiêu?";
+ const initial=faq(show,question,[{sender:"customer",body:question}]);
+ assert.ok(initial.includes(show.url));
+ assert.match(initial,/đi mấy người/);
+ assert.doesNotMatch(initial,/email|số điện thoại/);
+ const party=faq(show,question,[{sender:"customer",body:"Anh đi 2 người"},{sender:"customer",body:question}]);
+ assert.ok(party.includes(show.url));
+ assert.doesNotMatch(party,/đi mấy người/);
+ const repeat=faq(show,question,[{sender:"staff",body:initial},{sender:"customer",body:question}]);
+ assert.ok(!repeat.includes(show.url));
+ const browsing=faq(show,question,[{sender:"customer",body:"Anh chỉ tham khảo"},{sender:"customer",body:question}]);
+ assert.ok(!browsing.includes(show.url));
+ const web=faq(show,question,[{sender:"customer",body:question}],"website");
+ assert.ok(!web.includes(show.url));
+ assert.equal(faq(show,"Giá vé và hoàn tiền thế nào?",[]),null);
+ const invalid={...show,url:"https://example.invalid/show"};
+ assert.ok(!faq(invalid,question,[]).includes(invalid.url));
+});
