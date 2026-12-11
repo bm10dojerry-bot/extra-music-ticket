@@ -1,6 +1,7 @@
 "use client";
 import {usedTicketAudio} from "./used-ticket-audio";
 import {useEffect,useRef,useState} from "react";
+import {createPortal} from "react-dom";
 import {readPendingGroup,savePendingGroup,clearPendingGroup,type PendingGroup} from "../../lib/group-checkin-retry";
 type Stats={shows:{id:string;artist:string;date:string;venue:string}[];showId:string;total:number;checkedIn:number;remaining:number;updatedAt:string};
 type Scanner={detect:(v:HTMLVideoElement)=>Promise<{rawValue:string}[]>};
@@ -216,6 +217,11 @@ export default function CheckinPage({embedded=false}:{embedded?:boolean}){
   const timer=window.setTimeout(()=>setMessage(""),2000);
   return ()=>window.clearTimeout(timer);
  },[camera,message,duplicate,admitted,scanSequence,uncertain]);
+
+ const feedback=message?(<div className={camera?"gate-feedback":undefined} role={duplicate?"alert":"status"} style={{background:camera?"transparent":duplicate?"#991b1b":admitted?"#14532d":"#493406",color:camera?(duplicate?"#ffb4b4":admitted?"#61ff91":"white"):"white",padding:camera?0:16,borderRadius:camera?0:12,textAlign:"center"}}>
+ <strong style={{display:"block",fontSize:camera?"clamp(18px,5vw,26px)":"clamp(16px,5vw,38px)",maxWidth:"100%",whiteSpace:"normal",overflowWrap:"anywhere",wordBreak:"normal",textAlign:"center",textShadow:camera?(duplicate?"0 0 2px white, 0 0 4px white":"0 1px 2px #222"):undefined,lineHeight:1.15}}>{duplicate?"VÉ ĐÃ QUA SỬ DỤNG":admitted?"ĐÃ CHECK-IN":message}</strong>
+ {!camera&&(duplicate||admitted)&&<div style={{marginTop:5,fontSize:18}}>{duplicate?"Dừng lại · Không cộng thêm lượt":message}</div>}
+ </div>):null;
  return <main style={{minHeight:embedded?"auto":"100vh",background:embedded?"transparent":"#0e1015",color:"white",fontFamily:"Arial,sans-serif",padding:embedded?0:20}}><div style={{maxWidth:embedded?"100%":560,margin:embedded?0:"auto"}}>
  {!embedded&&<><div style={{display:"flex",justifyContent:"space-between",alignItems:"center"}}><a href="https://iextra.net" style={{color:"#f87171"}}>+1 EXTRA MUSIC</a><div style={{display:"flex",gap:10,alignItems:"center"}}><a href="/reset-password?from=checkin" style={{color:"#ffb1b6"}}>Đổi mật khẩu</a><form action="/api/staff/logout" method="post"><button type="submit">Đăng xuất</button></form></div></div><h1>Check-in nhanh</h1></>}
  {embedded&&<h2>Báo cáo check-in theo chương trình</h2>}
@@ -227,7 +233,7 @@ export default function CheckinPage({embedded=false}:{embedded?:boolean}){
 .camera-stage video{position:absolute;inset:0;width:100%!important;height:100%;margin:0!important;object-fit:cover;object-position:center;border-radius:0!important;z-index:-1}
 .camera-stage>button:first-of-type{position:absolute;top:max(12px,env(safe-area-inset-top));right:12px}
 .camera-stage>h2,.camera-stage>section,.camera-stage>p[role=alert]{position:absolute;bottom:max(16px,env(safe-area-inset-bottom));left:4%;right:4%;max-height:65%;overflow:auto;background:#20232a!important;border-radius:12px;color:white;text-align:center}
-.camera-stage>.gate-feedback{position:fixed!important;top:50%!important;left:50%!important;right:auto!important;bottom:auto!important;transform:translate(-50%,-50%)!important;width:calc(100% - 32px)!important;max-width:480px!important;min-width:0!important;box-sizing:border-box!important;margin:0!important;pointer-events:none;z-index:100;background:#1b202be8!important;padding:16px!important;border:2px solid #f8c46d;box-shadow:0 6px 30px #0009;overflow-wrap:anywhere;white-space:normal;text-align:center!important}
+.gate-feedback{position:fixed!important;top:50%!important;left:16px!important;right:16px!important;bottom:auto!important;transform:translateY(-50%)!important;width:auto!important;max-width:none!important;min-width:0!important;box-sizing:border-box!important;margin:0!important;pointer-events:none;z-index:10000;background:#1b202be8!important;padding:16px!important;border:2px solid #f8c46d;box-shadow:0 6px 30px #0009;overflow-wrap:anywhere;white-space:normal;text-align:center!important}
 `}</style><button disabled={(!show&&!demo)||storageBlocked} style={button} onClick={toggleCamera}>{camera?"Tắt camera":"Mở camera liên tục"}</button>{demo&&<strong> CHẾ ĐỘ THỬ</strong>}{camera&&<><video ref={video} playsInline muted style={{width:"100%",marginTop:12,borderRadius:12}}/>{!message&&scanHint&&<p style={{position:"absolute",top:"45%",left:"5%",right:"5%",textAlign:"center",background:"#0009",padding:10,borderRadius:8,pointerEvents:"none",whiteSpace:"normal"}}>{scanHint}</p>}</>}
  {!camera&&<><p>Quét QR cả đơn hoặc QR từng ghế. Camera không tự tắt sau mỗi lượt.</p>
  <textarea ref={inputRef} aria-label="Quét vé USB hoặc dán đường dẫn QR" onKeyDown={event=>{
@@ -243,10 +249,7 @@ export default function CheckinPage({embedded=false}:{embedded?:boolean}){
  {uncertain&&!group&&value&&<button style={{...button,width:"100%",marginTop:12,background:"#18783b"}} disabled={busy||storageBlocked||!show} onClick={()=>void confirm()}>Thử lại yêu cầu {quantity} người trước đó</button>}
  {!camera&&!uncertain&&!group&&value&&<button style={{...button,marginTop:12}} disabled={busy||storageBlocked||!show} onClick={()=>void confirm()}>Xác nhận vé riêng / tiếp tục</button>}
  {uncertain&&<p role="alert">Kết quả chưa rõ. Giữ nguyên số người và thử lại cùng yêu cầu để tránh đếm hai lần.</p>}
- {message&&<div className={camera?"gate-feedback":undefined} role={duplicate?"alert":"status"} style={{background:camera?"transparent":duplicate?"#991b1b":admitted?"#14532d":"#493406",color:camera?(duplicate?"#ffb4b4":admitted?"#61ff91":"white"):"white",padding:camera?0:16,borderRadius:camera?0:12,textAlign:"center"}}>
- <strong style={{display:"block",fontSize:camera?"clamp(18px,5vw,26px)":"clamp(16px,5vw,38px)",maxWidth:"100%",whiteSpace:"normal",overflowWrap:"anywhere",wordBreak:"normal",textAlign:"center",textShadow:camera?(duplicate?"0 0 2px white, 0 0 4px white":"0 1px 2px #222"):undefined,lineHeight:1.15}}>{duplicate?"VÉ ĐÃ QUA SỬ DỤNG":admitted?"ĐÃ CHECK-IN":message}</strong>
- {!camera&&(duplicate||admitted)&&<div style={{marginTop:5,fontSize:18}}>{duplicate?"Dừng lại · Không cộng thêm lượt":message}</div>}
- </div>}</div>}
+ {camera&&feedback?createPortal(feedback,document.body):feedback}</div>}
  {embedded&&<p>Quét vé thực tế trên trang check-in dành riêng cho nhân viên tại cổng.</p>}
  </div></main>
 }
