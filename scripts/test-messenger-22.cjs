@@ -243,14 +243,22 @@ test('quote the current question only, including an adjacent caption and a ping 
  assert.equal(q.questionMessageId(turns,'giá ghế?'),undefined);
  assert.equal(q.questionMessageId([{...turns[0],sender:'staff'}],turns[0].body),undefined);
 });
-test('30-second Messenger question applies to open consultations including answers ending in a question',()=>{
- const mod=load('messenger-short-followup',{'server-only':{},'next/server':{},'./staff-auth':{},'./facebook-messenger':{},
-  './messenger-page-scope':{},'./ai-sales-timeout-policy':load('ai-sales-timeout-policy'),'./messenger-conversation-style':style,
-  './messenger-sale-memory':{customerRequestsHuman:s=>s.includes('nhân viên')}});
- assert.equal(mod.IDLE_QUESTION,'Anh/chị có cần tư vấn gì thêm không ạ?');
- for(const q of ['Cho chị hỏi giá vé?', 'Có ghế đẹp không?', 'hi mình muốn hỏi show khắc việt'])assert.equal(mod.shouldOfferHelp(q),true,q);
- for(const q of ['Cảm ơn','Để anh hỏi vợ đã','Cho mình gặp nhân viên','Vé lỗi rồi','Mình chuyển khoản rồi','Đừng nhắn nữa'])
-  assert.equal(mod.shouldOfferHelp(q),false,q);
+test('legacy 30-second generic Messenger nudge never sends or reads customer data',async()=>{
+ const mod=load('messenger-short-followup',{'server-only':{},'next/server':{},'./staff-auth':{staffDb:()=>{throw Error('Unexpected DB access');}},'./facebook-messenger':{sendMessengerPageMessage:()=>{throw Error('Unexpected message');}}});
+ for(const q of ['Cho chị hỏi giá vé?', 'Có ghế đẹp không?', 'Mình muốn đặt hai vé','Cảm ơn','Để anh hỏi vợ đã','Cho mình gặp nhân viên','Mình chuyển khoản rồi','Đừng nhắn nữa'])assert.equal(mod.shouldOfferHelp(q),false,q);
+ await mod.followUpAfterAnswer('fixture-job','fixture-chat',1);
+ await mod.recoverIdleReminders();
+});
+test('contextual reminder is restricted to explicit booking intent without an open question',()=>{
+ const mod=load('ai-sales-followup',{'server-only':{},'./staff-auth':{},'./facebook-messenger':{},'./ai-sales-timeout-policy':load('ai-sales-timeout-policy'),'./messenger-conversation-style':style,'./messenger-sale-memory':{customerRequestsHuman:s=>s.includes('nhân viên')}});
+ const anchor='Dạ, hạng vé Giai Điệu có giá theo bảng vé em vừa gửi.';
+ assert.match(mod.contextualFollowUp('Mình muốn đặt 2 vé liền nhau',anchor),/ghế liền nhau/);
+ assert.match(mod.contextualFollowUp('Cho em đặt 2 vé',anchor),/báo tổng tiền/);
+ for(const q of ['Giá vé bao nhiêu?', 'Có ghế đẹp không?', 'Để mình suy nghĩ','Chưa muốn đặt vé','Không mua vé','Mình đã mua vé','Mình chuyển khoản rồi','Mình muốn gặp nhân viên','Mình muốn đặt vé như nào?'])assert.equal(mod.contextualFollowUp(q,anchor),null,q);
+ for(const answer of ['Mình muốn chọn hạng nào ạ?','Mình cho em xin thông tin nhé.','Em đã giữ ghế cho mình.','Dạ, em chưa xác nhận thanh toán.','Hạng vé hết vé rồi.'])assert.equal(mod.contextualFollowUp('Mình muốn đặt 2 vé',answer),null,answer);
+ assert.match(style.chatFirstPolicy,/không lặp nguyên câu/);
+ assert.match(style.chatFirstPolicy,/không nhắc dồn/);
+ assert.match(style.chatFirstPolicy,/không tự mời sang show khác/i);
 });
 test('native reply points at a message; only explicit invalid targets permit a guarded plain resend',async()=>{
  const env={META_MESSENGER_PAGE_ID:'123456',META_MESSENGER_PAGE_ACCESS_TOKEN:'t'.repeat(25),META_MESSENGER_APP_SECRET:'s'.repeat(20),META_MESSENGER_VERIFY_TOKEN:'v'.repeat(20)};
