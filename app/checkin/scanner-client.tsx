@@ -207,7 +207,24 @@ export default function CheckinPage({embedded=false}:{embedded?:boolean}){
     throw Error(d.result==="already_used"?"⚠️ Vé đã check-in trước đó":d.error||labels[d.result]||"Vé không hợp lệ");
    }
    signal(false);setMessage(fareLabel(d)+" · Đã check-in");clearScan();void refresh();
-  }catch(e){if(request.current)setUncertain(true);setMessage(e instanceof Error?(e.name==="TimeoutError"?"Máy chủ phản hồi quá lâu. Kiểm tra trạng thái vé trước khi quét lại.":e.message):"Chưa nhận được kết quả check-in")}finally{endBusy()}
+  }catch(e){
+   if(request.current){setUncertain(true);setMessage(e instanceof Error?e.message:"Chưa nhận được kết quả check-in nhóm");}
+   else if(e instanceof Error && (e.name==="TimeoutError"||e.name==="AbortError"||e instanceof TypeError)){
+    // A timeout does not prove the database write failed. Never automatically admit again.
+    setUncertain(true);
+    setMessage("Chưa rõ kết quả do mất kết nối. Đang đối soát trạng thái vé…");
+    try{
+     const c=parse(rawRef.current);
+     if(c.kind==="seat"){
+      const r=await fetch("/api/staff/checkin",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({ticket:c.ticket,secret:c.secret,show,action:"inspect"}),signal:AbortSignal.timeout(8000)});
+      const d=await r.json();
+      if(!r.ok)throw Error(d.error||"Không thể đối soát");
+      setMessage(d.used?"Vé đã được ghi nhận trên hệ thống. Kiểm tra với nhân viên trước khi cho khách vào.":"Vé chưa được ghi nhận. Có thể xác minh lại trước khi quét tiếp.");
+      if(!d.used)setUncertain(false);
+     }
+    }catch{setMessage("Không thể đối soát trạng thái vé. Giữ nguyên mã, chuyển bàn hỗ trợ; không quét lại liên tục.");}
+   }else setMessage(e instanceof Error?e.message:"Chưa nhận được kết quả check-in");
+  }finally{endBusy()}
  }
 
  const duplicate=/đã qua sử dụng|đã check-in trước đó|đã check-in đủ|đã sử dụng/i.test(message);
