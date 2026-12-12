@@ -10,7 +10,6 @@ const label = "Ưu đãi cư dân · Trịnh Đình Quang 12/12";
 const whichShow = "Mình đang hỏi ưu đãi cư dân cho đêm Trịnh Đình Quang ngày 12/12 đúng không ạ?";
 const askProof = "Mình gửi giúp em ảnh mục Giới thiệu trên Facebook đang nhắn tin, thấy tên, dòng “Sống tại” và dấu Công khai cạnh dòng đó nhé. Mình có thể che thông tin khác hoặc gửi link trang cá nhân để sale kiểm tra.";
 const offers: Record<number,string> = {
-  1:"Đi một mình giảm 50% cho Chạm Sao, Mộng Mơ hoặc Ngân Vang.",
   2:"Đi 2 người, vé thứ hai giảm 50%.",
   4:"Đi 4 người, mua 3 tặng 1.",
   7:"Đi 7 người, mua 5 tặng 2.",
@@ -82,6 +81,7 @@ export async function residentOfferPlan(options:Options, loadShows:()=>Promise<A
   const group = /\bmua (?:3|ba)(?: ve)? tang (?:1|mot)\b/.test(text) ? 4
     : /\bmua (?:5|nam)(?: ve)? tang (?:2|hai)\b/.test(text) ? 7
     : /\b(?:(?:1|mot) minh|di le)\b/.test(text) ? 1 : people ?? memory.quantity;
+  if (group === 1) return {body:"Dạ, ưu đãi giảm 50% cho khách đi một mình tại đêm Trịnh Đình Quang đã kết thúc. Mình có thể đặt một vé theo giá hiện hành tại https://iextra.net/show/trinh-dinh-quang-1212 ạ."};
   const applicable = (group && offers[group]) || terms;
   if (hasLink) return {body:label+"\nEm đã nhận link Facebook. Sale sẽ đối chiếu nơi sống công khai trên đúng trang của mình trước khi chốt ưu đãi.",review:"Đối chiếu link với người đang nhắn và dòng Sống tại công khai trước khi áp dụng ưu đãi."};
   if ((last.body.startsWith(imageMarker) || evidence || inspectResidentImage(messages,now)) && (prior || localIntent)) {
