@@ -20,8 +20,11 @@ const customer=body=>({sender:"customer",body});
 const ai=body=>({sender:"staff",staff_name:"EXTRA AI",body});
 const fromAd={known:target};
 const plan=(messages,opts={})=>residentOfferPlan({messages,now,...opts},async()=>shows);
-test("four campaign bundles and the solo tier limit",async()=>{
-  for (const [text,rule] of [["đi 1 mình",/50% cho Chạm Sao, Mộng Mơ hoặc Ngân Vang/],["mua 2 vé",/vé thứ hai giảm 50%/],["mua 3 tặng 1",/Đi 4 người, mua 3 tặng 1/],["đi 7 người",/Đi 7 người, mua 5 tặng 2/]]) {
+test("three active group bundles; solo resident discount has ended",async()=>{
+  const solo=await plan([customer("Show Trịnh Đình Quang đi 1 mình")]);
+  assert.match(solo.body,/đã kết thúc/);assert.match(solo.body,/giá hiện hành/);assert.doesNotMatch(solo.body,/Công khai|gửi giúp em ảnh/);assert.equal(solo.review,undefined);
+  const general=await plan([customer("giá vé?")],fromAd);assert.doesNotMatch(general.body,/Đi một mình giảm 50%/);
+  for (const [text,rule] of [["mua 2 vé",/vé thứ hai giảm 50%/],["mua 3 tặng 1",/Đi 4 người, mua 3 tặng 1/],["đi 7 người",/Đi 7 người, mua 5 tặng 2/]]) {
     const reply=await plan([customer("Show Trịnh Đình Quang "+text)]);
     assert.match(reply.body,rule);assert.match(reply.body,/Công khai/);assert.equal(reply.review,undefined);
   }
