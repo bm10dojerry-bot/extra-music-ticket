@@ -1,6 +1,7 @@
 import {NextRequest,NextResponse} from "next/server";
 import {requireRole,staffDb} from "../../../../lib/staff-auth";
 import {loadShows} from "../../../../lib/show-data";
+import {loadShowLayoutRows} from "../../../../lib/show-seat-layout";
 import {seatsFor,venues,type VenueId} from "../../../../lib/venues";
 export const dynamic="force-dynamic";
 export async function POST(req:NextRequest){
@@ -11,12 +12,12 @@ export async function POST(req:NextRequest){
  const base=seatsFor(venue as VenueId),currentRows=new Set(base.map(s=>s.row));
  if(!currentRows.has(row))return NextResponse.json({error:"Hàng ghế không tồn tại"},{status:400});
  try{
-  const [existing,shows]=await Promise.all([staffDb("venue_seat_rows?venue_id=eq."+encodeURIComponent(venue)+"&select=row_code,seat_count") as Promise<{row_code:string;seat_count:number}[]>,loadShows()]);
+  const [existing,shows,overrides]=await Promise.all([staffDb("venue_seat_rows?venue_id=eq."+encodeURIComponent(venue)+"&select=row_code,seat_count") as Promise<{row_code:string;seat_count:number}[]>,loadShows(),loadShowLayoutRows()]);
   const counts=Object.fromEntries(existing.map(x=>[x.row_code,x.seat_count]));
   const seatCount=Number(count);
   const next:Record<string,number>={...counts,[row]:seatCount};
   const valid=new Set(seatsFor(venue as VenueId,next).map(s=>s.id));
-  const ids=shows.filter(s=>s.venue===venue&&!(venue==="ccc"&&s.id==="dinh-dung-2811")).map(s=>s.id);
+  const ids=shows.filter(s=>s.venue===venue&&!overrides.some(o=>o.show_id===s.id&&o.venue_id===venue)&&!(venue==="ccc"&&s.id==="dinh-dung-2811")).map(s=>s.id);
   for(const id of ids){
    const [sales,orders]=await Promise.all([
     staffDb("ticket_sales?show_id=eq."+encodeURIComponent(id)+"&payment_verified=eq.true&select=seats&limit=10000") as Promise<{seats:string[]}[]>,

@@ -1,3 +1,4 @@
+import {loadSeatsForShow} from "../../../../../lib/show-seat-layout";
 import {NextRequest,NextResponse} from "next/server";
 import {randomBytes} from "node:crypto";
 import {loadShows} from "../../../../../lib/show-data";
@@ -34,9 +35,8 @@ export async function POST(req:NextRequest){
  if(promotion!=="none"&&!hasPoster(showId)&&!(await requireRole(["sale"])))return NextResponse.json({error:"Ưu đãi ghế tặng chỉ áp dụng qua tài khoản Sale."},{status:403});
  const show=(await loadShows()).find(x=>x.id===showId);
  if(!show||!venues.some(v=>v.id===show.venue)||["sold_out","ended","live","pending"].includes(show.status))return NextResponse.json({error:"Show không mở bán."},{status:400});
- const layoutRows=await staffDb("venue_seat_rows?venue_id=eq."+encodeURIComponent(show.venue)+"&select=row_code,seat_count") as {row_code:string;seat_count:number}[];
- const counts=Object.fromEntries(layoutRows.map(r=>[r.row_code,r.seat_count]));
- const valid=new Map(seatsFor(show.venue as VenueId,counts,show.id).map(s=>[s.id,s.zone]));
+ let valid:Map<string,string>;
+ try{valid=new Map((await loadSeatsForShow(show.venue as VenueId,show.id)).map(s=>[s.id,s.zone]));}catch{return NextResponse.json({error:"Không tải được sơ đồ ghế hiện tại."},{status:503});}
  const central=body?.offer===MINH_VUONG_GIFT_OFFER;
  if(central && seats.length > MINH_VUONG_GIFT_MAX_SEATS) return NextResponse.json({error:"Mỗi đơn ưu đãi được chọn tối đa 5 ghế."},{status:400});
  if(central&&(show.id!==MINH_VUONG_GIFT_SHOW_ID||show.venue!=="ccc"||show.date!=="2026-12-05"||promotion!=="none"||childSeats.length||seats.some((id:string)=>!isMinhVuongGiftSeat(id)||valid.get(id)!=="D")))return NextResponse.json({error:"Ưu đãi chỉ áp dụng cho ghế trung tâm G16–G65 và H16–H65."},{status:400});

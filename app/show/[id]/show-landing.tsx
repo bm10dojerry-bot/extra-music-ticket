@@ -22,7 +22,7 @@ export default function ShowLanding({show}:{show:ManagedShow}){
  const [marketingPixel,setMarketingPixel]=useState({showId:"",pixelId:""});
  const [metaPixelId,setMetaPixelId]=useState(""),[ga4MeasurementId,setGa4MeasurementId]=useState(""),[googleAdsId,setGoogleAdsId]=useState(""),[googleAdsConversionLabel,setGoogleAdsConversionLabel]=useState("");const [images,setImages]=useState<Record<string,string>>({}),[intro,setIntro]=useState(""),[setlist,setSetlist]=useState(""),[inventory,setInventory]=useState<Inventory|null>(null),[seatRows,setSeatRows]=useState<Record<string,Record<string,number>>>({});
  const [checkoutStarted,setCheckoutStarted]=useState(false);const [chosen,setChosen]=useState<string[]>([]),[name,setName]=useState(""),[phone,setPhone]=useState(""),[email,setEmail]=useState(""),[payment,setPayment]=useState<Payment|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState("");
- const venue=venues.find(v=>v.id===show.venue),seats=useMemo(()=>seatsFor(show.venue as VenueId,seatRows[show.venue]||{},show.id),[show.venue,seatRows,show.id]),selected=seats.filter(s=>chosen.includes(s.id));
+ const venue=venues.find(v=>v.id===show.venue),seats=useMemo(()=>seatsFor(show.venue as VenueId,seatRows[show.venue]||{},show.id,seatRows[show.id]),[show.venue,seatRows,show.id]),selected=seats.filter(s=>chosen.includes(s.id));
  const deal=usePosterOffer(show.id,selected);
  const family=useChildSeats(show.id,deal.paid);
  const subtotal=selected.filter(s=>deal.paid.includes(s.id)).reduce((sum,s)=>sum+seatFare((show.prices[s.zone as "A"|"B"|"C"|"D"]||0),family.children.includes(s.id)),0);
