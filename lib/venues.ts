@@ -8,11 +8,12 @@ export const venues = [
 ];
 export const zoneColors:Record<string,string>={A:"#ed2839",B:"#b8b7d6",C:"#6bb9bd",D:"#8faf84"};
 const zoneFor=(r:number,total:number)=>r<Math.ceil(total*.18)?"A":r<Math.ceil(total*.36)?"B":r<Math.ceil(total*.64)?"C":"D";
+export const MAX_SHOW_ROW_SEATS=84;
 export const cccRowCounts=[50,50,52,52,68,68,80,80] as const;
 export const cccLegacyShowId="dinh-dung-2811";
 export function seatsFor(venue:VenueId,counts:Record<string,number>={},showId="",showRows?:Record<string,number>):Seat[]{
  if(showRows)return customShowSeats(venue,showRows,showId);
- const rowCount=(row:string,base:number)=>Number.isSafeInteger(counts[row])&&counts[row]>=2&&counts[row]<=80?counts[row]:base;
+ const rowCount=(row:string,base:number)=>Number.isSafeInteger(counts[row])&&counts[row]>=2&&counts[row]<=MAX_SHOW_ROW_SEATS?counts[row]:base;
  const out:Seat[]=[];
  if(venue==="laocai"){
    for(let r=0;r<15;r++)for(let n=1;n<=rowCount(String.fromCharCode(65+r),40);n++){const count=rowCount(String.fromCharCode(65+r),40);const half=Math.ceil(count/2);const x=n<=half?7+(n-1)*39/Math.max(1,half-1):55+(n-half-1)*39/Math.max(1,count-half-1);out.push({id:String.fromCharCode(65+r)+String(n).padStart(2,"0"),row:String.fromCharCode(65+r),number:n,x,y:16+r*4.65,zone:zoneFor(r,15)});}
@@ -60,7 +61,7 @@ export const showRowCodes=Array.from({length:15},(_,i)=>String.fromCharCode(65+i
 export function validShowRows(value:unknown):value is Record<string,number>{
  if(!value||typeof value!=="object"||Array.isArray(value))return false;
  const entries=Object.entries(value);
- return entries.length>0&&entries.length<=15&&entries.every(([row,count])=>showRowCodes.includes(row)&&Number.isSafeInteger(count)&&count>=0&&count<=80)&&entries.some(([,count])=>count>0);
+ return entries.length>0&&entries.length<=15&&entries.every(([row,count])=>showRowCodes.includes(row)&&Number.isSafeInteger(count)&&count>=0&&count<=MAX_SHOW_ROW_SEATS)&&entries.some(([,count])=>count>0);
 }
 export function rowCountsFor(seats:Seat[]):Record<string,number>{
  return Object.fromEntries(showRowCodes.map(row=>[row,seats.filter(s=>s.row===row).length]));
