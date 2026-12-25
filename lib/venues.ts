@@ -10,7 +10,8 @@ export const zoneColors:Record<string,string>={A:"#ed2839",B:"#b8b7d6",C:"#6bb9b
 const zoneFor=(r:number,total:number)=>r<Math.ceil(total*.18)?"A":r<Math.ceil(total*.36)?"B":r<Math.ceil(total*.64)?"C":"D";
 export const cccRowCounts=[50,50,52,52,68,68,80,80] as const;
 export const cccLegacyShowId="dinh-dung-2811";
-export function seatsFor(venue:VenueId,counts:Record<string,number>={},showId=""):Seat[]{
+export function seatsFor(venue:VenueId,counts:Record<string,number>={},showId="",showRows?:Record<string,number>):Seat[]{
+ if(showRows)return customShowSeats(venue,showRows,showId);
  const rowCount=(row:string,base:number)=>Number.isSafeInteger(counts[row])&&counts[row]>=2&&counts[row]<=80?counts[row]:base;
  const out:Seat[]=[];
  if(venue==="laocai"){
@@ -52,4 +53,33 @@ export function seatsFor(venue:VenueId,counts:Record<string,number>={},showId=""
    }
  }
  return out;
+}
+
+/** Full show-specific layout. Row labels and existing fare zones never change. */
+export const showRowCodes=Array.from({length:15},(_,i)=>String.fromCharCode(65+i));
+export function validShowRows(value:unknown):value is Record<string,number>{
+ if(!value||typeof value!=="object"||Array.isArray(value))return false;
+ const entries=Object.entries(value);
+ return entries.length>0&&entries.length<=15&&entries.every(([row,count])=>showRowCodes.includes(row)&&Number.isSafeInteger(count)&&count>=0&&count<=80)&&entries.some(([,count])=>count>0);
+}
+export function rowCountsFor(seats:Seat[]):Record<string,number>{
+ return Object.fromEntries(showRowCodes.map(row=>[row,seats.filter(s=>s.row===row).length]));
+}
+function customShowSeats(venue:VenueId,rows:Record<string,number>,showId:string):Seat[]{
+ if(!validShowRows(rows))throw Error("Sơ đồ show không hợp lệ");
+ const base=seatsFor(venue,{},showId),baseZones=new Map(base.map(s=>[s.row,s.zone]));
+ const active=showRowCodes.filter(row=>rows[row]>0);
+ const original=[...new Set(base.map(s=>s.row))];
+ // Reuse exactly the approved venue geometry where the number of rows is unchanged.
+ if(active.join()===original.join()&&active.every(row=>rows[row]>=2)&&showId!==cccLegacyShowId)return seatsFor(venue,rows,showId);
+ const side=venue==="ccc"||venue==="the-bell";
+ return active.flatMap((row,r)=>{
+  const count=rows[row],half=Math.ceil(count/2),depth=r/Math.max(1,active.length-1);
+  const zone=baseZones.get(row)||"D";
+  return Array.from({length:count},(_,i)=>{
+   const number=i+1,position=count===1?50:number<=half?7+(number-1)*36/Math.max(1,half-1):57+(number-half-1)*36/Math.max(1,count-half-1);
+   const curve=side?4.8*Math.pow(Math.abs(position-50)/43,2):0;
+   return {id:row+String(number).padStart(2,"0"),row,number,zone,x:side?79-69*depth+curve:position,y:side?position:16+65*depth};
+  });
+ });
 }

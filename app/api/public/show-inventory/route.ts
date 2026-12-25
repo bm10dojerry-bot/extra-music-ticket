@@ -3,6 +3,7 @@ import {readAllSaleReportRows} from "../../../../lib/sale-performance";
 import {loadShows} from "../../../../lib/show-data";
 import {staffDb} from "../../../../lib/staff-auth";
 import {seatsFor} from "../../../../lib/venues";
+import {loadShowLayoutRows} from "../../../../lib/show-seat-layout";
 
 export const dynamic = "force-dynamic";
 
@@ -23,12 +24,13 @@ export async function GET() {
   }
   try {
     const now = encodeURIComponent(new Date().toISOString());
-    const [sales, orders, layout, blocks, shows] = await Promise.all([
+    const [sales, orders, layout, blocks, shows, showLayouts] = await Promise.all([
       readAllSaleReportRows<Sale>(staffDb, "ticket_sales?select=show_id,seats&payment_verified=eq.true&show_id=not.is.null&order=id.asc"),
       readAllSaleReportRows<Order>(staffDb, "extra_payment_orders?select=show_id,seats,status&or=(status.eq.paid,and(status.eq.pending,expires_at.gt."+now+"))&order=id.asc"),
       readAllSaleReportRows<LayoutRow>(staffDb, "venue_seat_rows?select=venue_id,row_code,seat_count&order=venue_id.asc,row_code.asc"),
       readAllSaleReportRows<Block>(staffDb, "extra_show_blocked_seats?select=show_id,seat_id&order=show_id.asc,seat_id.asc"),
       loadShows(),
+      loadShowLayoutRows(),
     ]);
     const sold = new Map<string,Set<string>>();
     const held = new Map<string,Set<string>>();
@@ -39,8 +41,9 @@ export async function GET() {
 
     const seatRows:Record<string,Record<string,number>> = {};
     for (const row of layout) (seatRows[row.venue_id] ??= {})[row.row_code] = row.seat_count;
+    for(const row of showLayouts)if(shows.some(s=>s.id===row.show_id&&s.venue===row.venue_id))seatRows[row.show_id]=row.row_counts;
     const inventory = shows.map(show => {
-      const seats = seatsFor(show.venue, seatRows[show.venue], show.id);
+      const seats = seatsFor(show.venue, seatRows[show.venue], show.id, seatRows[show.id]);
       const valid = new Set(seats.map(seat => seat.id));
       const soldSeats = [...(sold.get(show.id) ?? [])];
       const blockedSeats = [...(blocked.get(show.id) ?? [])].filter(id => valid.has(id));

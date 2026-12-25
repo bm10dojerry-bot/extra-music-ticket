@@ -38,4 +38,4 @@ fs.writeFileSync(checkoutFile,checkout.slice(0,start) + snapshot + checkout.slic
 const layoutAnchor="seatsFor(show.venueId,Object.fromEntries(layout.map(row=>[row.row_code,row.seat_count])))";
 const integratedCheckout=fs.readFileSync(checkoutFile,"utf8");
 assert.equal(integratedCheckout.split(layoutAnchor).length,2,"Unique show-specific CCC layout anchor");
-fs.writeFileSync(checkoutFile,integratedCheckout.replace(layoutAnchor,"seatsFor(show.venueId,Object.fromEntries(layout.map(row=>[row.row_code,row.seat_count])),showId)"));
+fs.writeFileSync(checkoutFile,integratedCheckout.replace(layoutAnchor,'seatsFor(show.venueId,Object.fromEntries(layout.map(row=>[row.row_code,row.seat_count])),showId,(await readAll<{row_counts:Record<string,number>}>("extra_show_seat_layouts?show_id=eq."+encoded+"&venue_id=eq."+show.venueId+"&select=row_counts")).at(0)?.row_counts)'));

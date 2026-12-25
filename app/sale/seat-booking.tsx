@@ -42,7 +42,7 @@ export default function SeatBooking({shows,active=true,onPaid}:{shows:Show[];act
  const show=payment&&reservationShow?reservationShow:shows.find(s=>s.id===selectedShowId),activeShowId=show?.id||"";
  const previousShowId=useRef(activeShowId);
  useEffect(()=>{if(previousShowId.current===activeShowId)return;previousShowId.current=activeShowId;if(!payment){setChosen([]);setGiftSeats([]);setPromotion("none");setGiftMode(false);setResidentVerified(false);setDetailsStep(false);setError("")}},[activeShowId,payment]);
- const seats=useMemo(()=>show?seatsFor(show.venue as VenueId,seatRows[show.venue]||{},show.id):[],[show?.venue,show?.id,seatRows]);
+ const seats=useMemo(()=>show?seatsFor(show.venue as VenueId,seatRows[show.venue]||{},show.id,seatRows[show.id]):[],[show?.venue,show?.id,seatRows]);
  const bellVenue=show?.venue==="the-bell"?venues.find(v=>v.id==="the-bell"):undefined;
  const [venueMedia,setVenueMedia]=useState<Record<string,string>>({});
  useEffect(()=>{
