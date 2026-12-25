@@ -76,3 +76,5 @@ test("one red dot, four mixed-color dots and broad circle require the right resp
  assert.match(helpers.formatMarkedSeats({...details,needsSelection:false,rows:rows.slice(0,1)},"chị"),/Chị muốn đặt đúng 1 ghế này/);
  assert.match(helpers.formatMarkedSeats({...details,rows:rows.map(row=>({...row,status:"unavailable"}))},"chị"),/không còn trống/);
 });
+
+test("Khac Viet uses current CCC even when old venue is mentioned",()=>{const k=mk("khac-viet-2612","Khắc Việt","2026-12-26","ccc");assert.deepEqual(policy.selectSeatMap("Sơ đồ Khắc Việt The Bell",[],[k],null),{venue:"ccc",show:k});assert.deepEqual(policy.selectSeatMap("Sơ đồ ghế", [msg("The Bell")],[k],null,k.id),{venue:"ccc",show:k});assert.match(policy.seatMapCaption({venue:"ccc",show:k},false),/Khắc Việt.*CCC.*002 Phan Xi Păng/);assert.doesNotMatch(policy.seatMapCaption({venue:"ccc",show:k},false),/The Bell/);});

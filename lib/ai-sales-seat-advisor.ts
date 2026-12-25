@@ -3,7 +3,7 @@ import 'server-only';
 import {seatAdvicePage} from './show-family-policy';
 import {getAiSeatSnapshot, listAiSalesShows} from './ai-sales-checkout';
 import {salesPreferences} from './ai-sales-consultation';
-import {selectSeatMap} from './ai-sales-seat-map';
+import {selectSeatMap,seatMapCaption} from './ai-sales-seat-map';
 import {rankSeatGroups, describeSeats, seatInquiry} from './v2-seat-guidance';
 
 type Message = {sender:string; body:string; staff_name?:string|null};
@@ -34,7 +34,7 @@ export async function prepareSeatAdvice(_chatId:string, _jobId:string|null, body
     const memory = salesPreferences(history,shows,referral?.showId);
     const choiceText=body.normalize("NFD").replace(/\p{M}/gu,"").replace(/[đĐ]/g,"d").toLowerCase();
     if(/\b(?:ghe (?:nao )?dep|cho (?:nao )?(?:ngoi )?dep|cho ngoi nao dep)\b/.test(choiceText) && !memory.seatView && !memory.budgetVnd && !/gan|xa|tiet kiem/.test(choiceText)){
-      return {sendImage,selected,text:"Mình thích ngồi gần ca sĩ hay chính diện để nhìn trọn sân khấu ạ?"};
+      return {sendImage,selected,text:(sendImage&&selected.show?.id==="khac-viet-2612"&&selected.venue==="ccc"?seatMapCaption(selected,false)+" ":"")+"Mình thích ngồi gần ca sĩ hay chính diện để nhìn trọn sân khấu ạ?"};
     }
     // Never silently apply a total budget as a per-ticket ceiling.
     if (memory.budgetVnd && memory.budgetBasis !== 'per_ticket' && (!memory.quantity || (memory.quantity > 1 && memory.budgetBasis !== 'total'))) {
@@ -61,5 +61,6 @@ export async function prepareSeatAdvice(_chatId:string, _jobId:string|null, body
       } catch { text = 'Em chưa kiểm tra được ghế trống và giá hiện tại của đêm ' + show.artist + '. ' + intro; }
     }
   }
+  if(sendImage&&selected.show?.id==="khac-viet-2612"&&selected.venue==="ccc")text=seatMapCaption(selected,false)+" "+text;
   return {sendImage,selected,text};
 }

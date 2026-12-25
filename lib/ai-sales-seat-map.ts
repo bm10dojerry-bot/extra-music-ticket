@@ -27,7 +27,9 @@ function find(text:string,shows:readonly Show[]):Choice|null|"ambiguous"{
  const explicit=has(s,"the bell")?"the-bell":ccc?"ccc":lao?"laocai":null;
  if(names.length){
   const venues=[...new Set(names.map(x=>x.venueId))];
-  if(venues.length!==1||!["ccc","laocai","the-bell"].includes(venues[0])||(explicit&&explicit!==venues[0]))return "ambiguous";
+  // A named Khắc Việt show is authoritative over its obsolete The Bell venue label.
+  const movedKhacViet=names.length===1&&names[0].id==="khac-viet-2612"&&names[0].venueId==="ccc"&&explicit==="the-bell";
+  if(venues.length!==1||!["ccc","laocai","the-bell"].includes(venues[0])||(explicit&&explicit!==venues[0]&&!movedKhacViet))return "ambiguous";
   return {venue:venues[0] as MapVenue,...(names.length===1?{show:names[0]}:{})};
  }
  if(explicit==="the-bell"){
@@ -50,6 +52,8 @@ export function selectSeatMap(latest:string,messages:readonly Message[],shows:re
   const found=find(m.body,available);
   if(found==="ambiguous")return now||null;
   if(found){
+   const moved=available.find(s=>s.id===knownShowId&&s.id==="khac-viet-2612"&&s.venueId==="ccc");
+   if(!now&&moved&&found.venue==="the-bell"&&!found.show)return {venue:"ccc",show:moved};
    if(now&&found.venue!==now.venue)return now;
    return now&&found.show?{venue:now.venue,show:found.show}:now||found;
   }
@@ -62,7 +66,9 @@ export function selectSeatMap(latest:string,messages:readonly Message[],shows:re
 }
 export function seatMapVenueName(v:MapVenue){return v==="the-bell"?"The Bell Coffee":v==="ccc"?"CCC Sa Pa":"sân khấu +1 Extra Lào Cai";}
 export function seatMapCaption(choice:Choice,availability:boolean){
- const intro="Dạ, đây là sơ đồ bố trí ghế "+seatMapVenueName(choice.venue)+" ạ. Ảnh thể hiện các hạng ghế, không thể hiện tình trạng ghế còn trống.";
+ const intro=choice.show?.id==="khac-viet-2612"&&choice.venue==="ccc"
+  ?"Dạ, đây là sơ đồ ghế riêng của đêm nhạc Khắc Việt ngày 26/12 tại Không gian Văn hóa Sa Pa – CCC, 002 Phan Xi Păng, Sa Pa ạ. Ảnh thể hiện tình trạng ghế tại thời điểm cập nhật."
+  :"Dạ, đây là sơ đồ bố trí ghế "+seatMapVenueName(choice.venue)+" ạ. Ảnh thể hiện các hạng ghế, không thể hiện tình trạng ghế còn trống.";
  if(!availability)return intro;
  return intro+" Mình muốn ngồi gần ca sĩ hay ưu tiên một khoảng giá để em chọn ghế trống phù hợp ạ?";
 }
