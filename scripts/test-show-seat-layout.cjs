@@ -23,5 +23,22 @@ test("old layouts do not change and valid IDs support Laocai, single seats and r
   assert.ok(next.some(s=>s.id==="A01"));assert.ok(!next.some(s=>s.row==="B"));assert.ok(next.every(s=>Number.isFinite(s.x)&&Number.isFinite(s.y)));
  }
  assert.equal(seatsFor("ccc",{},"dinh-dung-2811").length,550);
- assert.equal(validShowRows({A:0}),false);assert.equal(validShowRows({A:81}),false);assert.equal(validShowRows({P:10}),false);assert.equal(validShowRows({A:1,B:0}),true);
+ assert.equal(validShowRows({A:0}),false);assert.equal(validShowRows({A:85}),false);assert.equal(validShowRows({P:10}),false);assert.equal(validShowRows({A:1,B:0}),true);
+});
+
+test("Khac Viet 500-seat balanced progressively wider arc with 84 back-row seats",()=>{
+ const rows={A:44,B:44,C:48,D:52,E:72,F:76,G:80,H:84};
+ const seats=seatsFor("ccc",{},"khac-viet-2612",rows);
+ assert.equal(validShowRows(rows),true);
+ assert.equal(seats.length,500);assert.equal(new Set(seats.map(s=>s.id)).size,500);
+ const widths=[];
+ for(const [row,count] of Object.entries(rows)){
+  const ss=seats.filter(s=>s.row===row);
+  assert.equal(ss.length,count);assert.equal(ss.filter(s=>s.y<=43).length,count/2);assert.equal(ss.filter(s=>s.y>=57).length,count/2);
+  assert.ok(ss.every(s=>s.y>=7&&s.y<=93));
+  widths.push(Math.max(...ss.map(s=>s.y))-Math.min(...ss.map(s=>s.y)));
+ }
+ for(let i=4;i<widths.length;i++)assert.ok(widths[i]>widths[i-1]);
+ assert.ok(seats.some(s=>s.id==="H84"&&s.zone==="D"));
+ assert.equal(seatsFor("ccc",{},"other-show").length,500);
 });

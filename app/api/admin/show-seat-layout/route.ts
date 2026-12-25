@@ -1,13 +1,13 @@
 import {NextRequest,NextResponse} from "next/server";
 import {requireRole,staffDb} from "../../../../lib/staff-auth";
 import {loadAllShows} from "../../../../lib/show-data";
-import {seatsFor,validShowRows,venues} from "../../../../lib/venues";
+import {seatsFor,validShowRows,venues,MAX_SHOW_ROW_SEATS} from "../../../../lib/venues";
 export const dynamic="force-dynamic";
 export async function POST(req:NextRequest){
  if(!await requireRole(["admin"]))return NextResponse.json({error:"Chỉ Admin được chỉnh sơ đồ show."},{status:403});
  const input=await req.json().catch(()=>null);
  const showId=input?.showId,rows=input?.rows,revision=input?.revision;
- if(typeof showId!=="string"||!/^[a-z0-9-]{3,100}$/.test(showId)||!validShowRows(rows)||!Number.isSafeInteger(revision)||revision<0)return NextResponse.json({error:"Số ghế mỗi hàng từ 0 đến 80; phải có ít nhất một ghế."},{status:400});
+ if(typeof showId!=="string"||!/^[a-z0-9-]{3,100}$/.test(showId)||!validShowRows(rows)||!Number.isSafeInteger(revision)||revision<0)return NextResponse.json({error:`Số ghế mỗi hàng từ 0 đến ${MAX_SHOW_ROW_SEATS}; phải có ít nhất một ghế.`},{status:400});
  try{
   const show=(await loadAllShows()).find(s=>s.id===showId);
   if(!show||!venues.some(v=>v.id===show.venue)||!["announced","pending","sold_out"].includes(show.rawStatus||show.status))return NextResponse.json({error:"Chỉ chỉnh sơ đồ show chưa diễn."},{status:409});
