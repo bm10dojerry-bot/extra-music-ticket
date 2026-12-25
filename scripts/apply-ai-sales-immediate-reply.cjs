@@ -8,7 +8,9 @@ function transform(source){
  w=replace(w,'let action:Action|undefined;let needsSupport=false;','let action:Action|undefined;let needsSupport=false;let checkoutToolStarted=false;');
  w=replace(w,'        const quote=await buildAiQuote(context,checkedInput);','        checkoutToolStarted=true;\n        const quote=await buildAiQuote(context,checkedInput);');
  const old='  const result=quickReply?{text:quickReply}:await agent.generate({messages:[{role:"user",content:contextText},...modelHistory(messages)],abortSignal:AbortSignal.timeout(90000)});';
- w=replace(w,old,`  const immediate=(!quickReply&&!pageWanted&&!familyTopic&&!action&&!currentOrder&&!latestQuote&&!confirmationProblem&&!needsSupport&&!state?.current_order_code&&latest.id===job.source_message_id)?await immediateSalesReply(messages,commentContext?.showId||chat.show_id,listAiSalesShows).catch(()=>null):null;
+ w=replace(w,old,`  const paidVenueOnly=currentOrder?.status==="paid"&&(!latestQuote||Date.parse(latestQuote.expiresAt)<=Date.now());
+  const cleanReadOnly=!currentOrder&&!latestQuote&&!state?.current_order_code;
+  const immediate=(!quickReply&&!pageWanted&&!familyTopic&&!action&&(cleanReadOnly||paidVenueOnly)&&!confirmationProblem&&!needsSupport&&latest.id===job.source_message_id)?await immediateSalesReply(messages,commentContext?.showId||(paidVenueOnly?currentOrder?.showId:chat.show_id),listAiSalesShows,paidVenueOnly).catch(()=>null):null;
   let result:{text:string};
   try{result=quickReply||immediate?{text:(quickReply||immediate)!}:await agent.generate({messages:[{role:"user",content:contextText},...modelHistory(messages)],abortSignal:AbortSignal.timeout(90000)});}
   catch(error){
