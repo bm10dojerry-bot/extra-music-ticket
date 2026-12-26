@@ -289,20 +289,21 @@ export default function GoogleAnalyticsMap(){
       </g>
      </g>;
     })}
-    {!history&&liveAreas.map(({region,sessions})=>{
-     if(!region||(scope==="vietnam"&&region.country!=="VN"))return null;
-     const point=liveMapPoint(region)||(!region.city&&!region.region?pointIndex.get(region.country):undefined);
-     if(!point||!pointInMapViewport(point,viewport))return null;
-     const key=regionKey(region),label=regionLabel(region)+" · "+sessions+" phiên";
-     const toggle=()=>setLiveRegion(current=>current===key?"":key);
-     return <g key={key} className={styles.marker} role="button" tabIndex={0} aria-label={label}
-      aria-pressed={liveRegion===key} onClick={toggle} onKeyDown={e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();toggle();}}}
-      transform={"translate("+point.x+" "+point.y+") scale("+(1/viewport.scale)+")"}>
-      <title>{label}</title><circle className={styles.hitArea} r="12"/><circle className={styles.glow} r="10"/>
-      <circle className={styles.dot} r={liveRegion===key?5:3.5}/><circle className={styles.focusRing} r="8"/>
-     </g>;
-    })}
    </svg>
+   {!history&&liveAreas.map(({region,sessions})=>{
+    if(!region)return null;
+    const point=liveMapPoint(region)||(!region.city&&!region.region?pointIndex.get(region.country):undefined);
+    if(!point||!pointInMapViewport(point,viewport))return null;
+    const screen=projectMapPoint(point,viewport),key=regionKey(region);
+    const label=regionLabel(region)+" · "+sessions+" phiên";
+    const showLabel=liveRegion===key||(scope==="vietnam"&&liveAreas.length===1);
+    return <button key={key} type="button" className={styles.livePin} data-live-pin
+     style={{left:screen.x,top:screen.y}} aria-label={label} title={label} aria-pressed={liveRegion===key}
+     onClick={()=>setLiveRegion(current=>current===key?"":key)}>
+     <span aria-hidden="true" className={styles.livePinCore}/>
+     {showLabel&&<span className={styles.livePinLabel}>{region.city||regionLabel(region)} · {sessions}</span>}
+    </button>;
+   })}
    {history&&highlighted&&highlightedPoint&&mapSize.width>0?<div id={tooltipId} role="tooltip" className={`${styles.tooltip} ${tooltipBelow?styles.tooltipBelow:""}`} style={{left:Math.max(108,Math.min(mapSize.width-108,pointX)),top:pointY+(tooltipBelow?17:-17)}}><strong>{countryLabel(highlighted)}</strong><span>{formatNumber.format(highlighted.activeUsers)} người dùng · 30 phút qua</span><small>Tổng hợp theo quốc gia{reportError&&report?" · Dữ liệu lúc "+updatedTime(report.updatedAt):""}</small></div>:null}
   </div>
   <button type="button" className={`${styles.mapControl} ${needsAttention?styles.controlAttention:""}`} title={controlLabel} aria-label={controlLabel} aria-haspopup="dialog" aria-expanded={manageOpen} aria-controls={settingsId} onClick={openManagement}>

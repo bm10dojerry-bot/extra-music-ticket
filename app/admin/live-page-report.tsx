@@ -32,7 +32,8 @@ export function LivePageTable({report,error,selection,onSelect,scope}:Props){
  const all=report?.rows||[];
  const {total}=summarizeLivePages(all);
  const rows=rowsForMap(all,scope);
- const {areas}=summarizeLivePages(rows);
+ const {areas,total:scopeTotal}=summarizeLivePages(rows);
+ const unknown=all.reduce((sum,row)=>sum+(row.region?0:row.sessions),0);
  const {pages,total:shown}=summarizeLivePages(selection?rows.filter(row=>regionKey(row.region)===selection):rows);
  return <div className={styles.liveReport}>
   <div className={styles.liveHeading}><h3>Toàn website · {report?total:"—"} phiên</h3>
@@ -41,6 +42,12 @@ export function LivePageTable({report,error,selection,onSelect,scope}:Props){
   {error&&<p role="alert">{error} {report?"Đang hiển thị lần cập nhật gần nhất.":""}</p>}
   {!report&&!error&&<p role="status">Đang tải số phiên…</p>}
   {report&&<>
+   {scope==="vietnam"&&<div className={styles.regionSummary}>
+    <p><strong>{scopeTotal} phiên tại Việt Nam</strong>{unknown>0&&" · "+unknown+" phiên toàn website chưa xác định khu vực"}</p>
+    {areas.map(({region,sessions})=><button type="button" key={regionKey(region)} aria-pressed={selection===regionKey(region)}
+     onClick={()=>onSelect(selection===regionKey(region)?"":regionKey(region))}>{regionLabel(region)} · {sessions} phiên</button>)}
+    {scopeTotal===0&&<p>Chấm xanh xuất hiện khi có phiên hoạt động xác định được vị trí ở Việt Nam.</p>}
+   </div>}
    <label>Khu vực <select value={selection} onChange={e=>onSelect(e.target.value)}>
     <option value="">{scope==="vietnam"?"Toàn Việt Nam":scope==="world"?"Tất cả quốc gia":"Tất cả khu vực"}</option>
     {selection&&!areas.some(area=>regionKey(area.region)===selection)&&<option value={selection}>Khu vực đã chọn · 0 phiên</option>}

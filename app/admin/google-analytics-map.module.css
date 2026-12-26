@@ -97,3 +97,10 @@
 .liveReport th,.liveReport td{text-align:right;padding:7px;border-bottom:1px solid #2d3940}
 .liveReport th:first-child,.liveReport td:first-child{text-align:left}
 @media(max-width:480px){.viewToggle{gap:2px}.viewActive,.viewButton{padding:5px}.liveReport th,.liveReport td{padding:5px}}
+
+.livePin{position:absolute;z-index:2;transform:translate(-50%,-50%);display:grid;place-items:center;width:32px;height:32px;padding:0;border:0;border-radius:50%;background:transparent}
+.livePinCore{width:14px;height:14px;background:#41f599;border:2px solid #e4fff1;border-radius:50%;box-shadow:0 0 0 6px rgba(32,226,130,.27),0 0 16px #28ce77}
+.livePinLabel{position:absolute;bottom:calc(100% - 3px);left:50%;transform:translateX(-50%);white-space:nowrap;color:#effff5;background:#132b21;border:1px solid #3c8e66;border-radius:5px;padding:2px 6px;font-size:12px;line-height:1.4;pointer-events:none}
+.regionSummary p{margin:5px 0 9px}
+.regionSummary button{font:inherit;padding:4px 10px;margin:0 6px 6px 0;color:#b4f5cf;border:1px solid #39674c;background:#172c20;border-radius:6px}
+.regionSummary button[aria-pressed=true]{outline:2px solid #74e1a5}
